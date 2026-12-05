@@ -1,0 +1,63 @@
+% PBN 2.1
+% EXPORT
+%Content-type: text/x-pbn; charset=UTF-8
+% Funbridge History Exporter 3.0.2
+
+[Event "ASIA"]
+[Site "Funbridge"]
+[Date "2025.09.04"]
+[Board "1"]
+[West "Argine"]
+[North "Argine"]
+[East "Argine"]
+[South "1000001"]
+[Dealer "E"]
+[Vulnerable "Both"]
+[Deal "E:K86.A83.T3.AJT76 AT2.95.AJ87.KQ32 QJ9.KT72.K42.984 7543.QJ64.Q965.5"]
+[Scoring "IMP"]
+[Declarer "E"]
+[Contract "1NT"]
+[Result "9"]
+[FunbridgeBoardCount "20"]
+[FunbridgeBoardParticipantCount "283"]
+[FunbridgeBoardRank "139"]
+[FunbridgeBoardRawScore "-150"]
+[FunbridgeBoardScore "2"]
+[FunbridgeBoardStatus "PLAYED"]
+[FunbridgeCaptureMode "NETWORK_RESPONSE"]
+[FunbridgeCapturedAt "2026-12-04T06:19:56.112Z"]
+[FunbridgeClaimMarker "!W7"]
+[FunbridgeCompletion "COMPLETED"]
+[FunbridgeContractGroupCoverage "FULL"]
+[FunbridgeContractGroupIntegrity "RECONCILED"]
+[FunbridgeContractGroupParticipantSum "283"]
+[FunbridgeContractGroupRowCount "68"]
+[FunbridgeContractGroupSourceTotal "68"]
+[FunbridgeContractGroups "1,1NTXX,S,7,760,14,1;2,1NT,S,8,120,8,2;4,1NT,W,6,100,7,2;4,1NT,E,6,100,7,1;4,1NT,E,6,100,7,1;4,1NT,E,6,100,7,3;11,1NT,E,7,-90,3,2;11,1NT,W,7,-90,3,1;11,1NT,W,7,-90,3,22;11,1NT,E,7,-90,3,3;11,1NT,E,7,-90,3,5;11,1NT,E,7,-90,3,3;11,1NT,E,7,-90,3,7;11,1NT,E,7,-90,3,47;11,1NT,E,7,-90,3,2;103,1NT,S,6,-100,3,3;103,3D,S,8,-100,3,3;103,2D,N,7,-100,3,1;103,2S,N,7,-100,3,1;111,1NT,E,8,-120,2,2;111,1NT,E,8,-120,2,1;111,1NT,E,8,-120,2,7;111,1NT,E,8,-120,2,7;111,1NT,W,8,-120,2,7;111,1NT,E,8,-120,2,3;111,1NT,E,8,-120,2,1;139,1NT,E,9,-150,2,1;139,1NT,E,9,-150,2,3;139,1NT,E,9,-150,2,3;139,1NT,E,9,-150,2,1;139,1NT,E,9,-150,2,1;139,1NT,E,9,-150,2,1;139,1NT,E,9,-150,2,4;139,1NT,E,9,-150,2,1;139,1NT,W,9,-150,2,1;155,1NT,E,10,-180,1,1;156,3D,S,7,-200,0,61;156,3NT,S,7,-200,0,1;156,2S,N,6,-200,0,6;156,2S,N,6,-200,0,4;156,2NTX,S,7,-200,0,1;229,1NT,E,12,-240,-2,1;230,2S,N,5,-300,-3,1;230,2S,N,5,-300,-3,2;230,3D,N,6,-300,-3,1;230,3D,S,6,-300,-3,5;230,3S,N,6,-300,-3,1;230,4D,S,7,-300,-3,1;230,4S,N,7,-300,-3,1;230,5D,S,8,-300,-3,1;243,2S,N,4,-400,-5,1;243,5D,S,7,-400,-5,1;243,4S,N,6,-400,-5,8;243,3C,N,5,-400,-5,1;243,3NT,S,5,-400,-5,1;255,4S,N,5,-500,-7,4;255,2SX,S,6,-500,-7,1;260,2CXX,E,8,-760,-11,1;260,2CXX,E,8,-760,-11,1;262,3D,S,1,-800,-12,1;262,2CX,S,5,-800,-12,1;264,4S,N,1,-900,-12,1;264,4D,S,1,-900,-12,1;266,1NTXX,S,5,-1000,-13,2;268,6DX,N,6,-1700,-17,1;269,7NTX,S,5,-2300,-19,1;270,1NTXX,S,2,-2800,-21,1"]
+[FunbridgeEndAt "2025-09-04T15:00:00.000Z"]
+[FunbridgeHeroSeat "S"]
+[FunbridgeLead "D8"]
+[FunbridgeParticipantCount "283"]
+[FunbridgePlayedAt "2025-09-03T15:00:00.000Z"]
+[FunbridgePlayedBoardCount "20"]
+[FunbridgePlayerId "1000001"]
+[FunbridgeRank "99"]
+[FunbridgeRegion "ASIA"]
+[FunbridgeRegisteredPlayerCount "283"]
+[FunbridgeSourceDealId "141737"]
+[FunbridgeSourceGameId "200049157"]
+[FunbridgeTournamentFamily "DAILY"]
+[FunbridgeTournamentId "7119"]
+[FunbridgeTournamentScore "-18"]
+[FunbridgeUnclassifiedPlayerCount "13"]
+[Auction "E"]
+1C Pass 1H Pass
+1NT Pass Pass Pass
+[Play "S"]
+D8 D2 DQ DT
+DA D4 D5 D3
+CK C4 C5 CA
+CQ C8 S3 CJ
+SA S9 S4 S6
+C2 C9 S5 C6
+*

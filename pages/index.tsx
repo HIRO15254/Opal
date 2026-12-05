@@ -1,31 +1,21 @@
 import { Button, Group, Stack, Text, Title } from "@mantine/core";
-import { Link, useShared } from "@void/react";
+import { Link } from "@void/react";
 
 export default function HomePage() {
-  const { auth } = useShared();
-
   return (
-    <Stack gap="lg" py="xl">
-      <Title order={1}>Void App Template</Title>
-      <Text c="dimmed" maw={560}>
-        Vite+・Void・Cloudflare・Mantine 10 で組んだテンプレートです。ログインすると、
-        自分だけのメモを作成・削除できます。
+    <Stack gap="lg" p="xl" maw={560} mx="auto" mt="xl">
+      <Title order={1}>Opal</Title>
+      <Text c="dimmed">
+        Import your Funbridge history (PBN from the History Exporter) and review every tournament
+        and board: contracts, auction, play, double dummy and how the field played it.
       </Text>
       <Group>
-        {auth.user ? (
-          <Button component={Link} href="/dashboard">
-            ダッシュボードへ
-          </Button>
-        ) : (
-          <>
-            <Button component={Link} href="/signup">
-              新規登録
-            </Button>
-            <Button component={Link} href="/login" variant="default">
-              ログイン
-            </Button>
-          </>
-        )}
+        <Button component={Link} href="/signup">
+          Sign up
+        </Button>
+        <Button component={Link} href="/login" variant="default">
+          Log in
+        </Button>
       </Group>
     </Stack>
   );
