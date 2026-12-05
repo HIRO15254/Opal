@@ -194,6 +194,12 @@ importers:
       '@mantine/hooks':
         specifier: 10.0.0-alpha.0
         version: 10.0.0-alpha.0(react@19.3.1)
+      '@tabler/icons-react':
+        specifier: ^3.55.0
+        version: 3.55.0(react@19.3.1)
+      bridge-dds:
+        specifier: 1.4.0
+        version: 1.4.0
       hono:
         specifier: ^4.11.9
         version: 4.13.23
@@ -1642,6 +1648,14 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
+  '@tabler/icons-react@3.55.0':
+    resolution: {integrity: sha512-TP9yU6JrXBeVbgf3u7nqBR9qKZCetn+alXJFd+JU7KmNVefabQbnmVLzsvXnM0FTFP/a7P35jZQUN+QTLALdfw==}
+    peerDependencies:
+      react: '>= 16'
+
+  '@tabler/icons@3.55.0':
+    resolution: {integrity: sha512-ngGMQcduaI9os/6YY7tcWaJamGBNSwZXdpPtfuqw+zV42//tb1JFMZNqJoFeXnLQU9EwHqX9UfR9vxUodNKZkg==}
+
   '@testing-library/dom@10.4.2':
     resolution: {integrity: sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==}
     engines: {node: '>=18'}
@@ -2213,6 +2227,9 @@ packages:
   brace-expansion@5.1.2:
     resolution: {integrity: sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw==}
     engines: {node: 20 || >=22}
+
+  bridge-dds@1.4.0:
+    resolution: {integrity: sha512-bYcyrZmKALx5dsF+RUWYgyr5mqzK9wstbJ7dn31/8ex2sn97f0NUnzAyZmi6OmX0J12XyXHEjEBU56ALX2wnMQ==}
 
   buffer-from@1.1.2:
     resolution: {integrity: sha512-E+XQCRwSbaaiChtv6k6Dwgc+bx+Bs6vuKJHHl5kox/BaKbhiXzqQOwK4cO22yElGp2OCmjwVhT3HmxgyPGnJfQ==}
@@ -4123,6 +4140,13 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
+  '@tabler/icons-react@3.55.0(react@19.3.1)':
+    dependencies:
+      '@tabler/icons': 3.55.0
+      react: 19.3.1
+
+  '@tabler/icons@3.55.0': {}
+
   '@testing-library/dom@10.4.2':
     dependencies:
       '@babel/code-frame': 7.29.17
@@ -4518,6 +4542,8 @@ snapshots:
   brace-expansion@5.1.2:
     dependencies:
       balanced-match: 4.0.4
+
+  bridge-dds@1.4.0: {}
 
   buffer-from@1.1.2: {}
 
