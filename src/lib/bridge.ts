@@ -1,0 +1,261 @@
+// Bridge helpers shared by pages and the server. No DB imports here.
+
+export type Seat = "N" | "E" | "S" | "W";
+export type Suit = "S" | "H" | "D" | "C";
+export type Strain = Suit | "NT";
+
+export const SEATS: Array<Seat> = ["N", "E", "S", "W"];
+export const SUITS: Array<Suit> = ["S", "H", "D", "C"];
+export const STRAINS: Array<Strain> = ["NT", "S", "H", "D", "C"];
+
+export const isSeat = (v: string | null | undefined): v is Seat =>
+  v === "N" || v === "E" || v === "S" || v === "W";
+export const isSuit = (v: string | null | undefined): v is Suit =>
+  v === "S" || v === "H" || v === "D" || v === "C";
+/** A seat from stored text; anything else becomes `fallback`. */
+export const toSeat = (v: string | null | undefined, fallback: Seat): Seat =>
+  isSeat(v) ? v : fallback;
+export const toSeatOrNull = (v: string | null | undefined): Seat | null => (isSeat(v) ? v : null);
+
+export const nextSeat = (s: Seat, n = 1): Seat => SEATS[(SEATS.indexOf(s) + n) % 4];
+export const partner = (s: Seat): Seat => nextSeat(s, 2);
+export const sameSide = (a: Seat, b: Seat) => a === b || partner(a) === b;
+
+/** Hands keyed by seat, each suit as a rank string ("AKT93"). */
+export type Hands = Record<Seat, Record<Suit, string>>;
+
+/** PBN Deal "N:AK.QJ.T9.876 ..." → hands. */
+export function parseDeal(deal: string): Hands | null {
+  const m = /^([NESW]):(.+)$/.exec(deal.trim());
+  if (!m) {
+    return null;
+  }
+  const parts = m[2].trim().split(/\s+/);
+  if (parts.length !== 4) {
+    return null;
+  }
+  const first = m[1];
+  if (!isSeat(first)) {
+    return null;
+  }
+  const hand = (k: number): Record<Suit, string> => {
+    const [sp = "", he = "", di = "", cl = ""] = (parts[(k + 4) % 4] ?? "").split(".");
+    return { S: sp, H: he, D: di, C: cl };
+  };
+  const at = (seat: Seat) => hand(SEATS.indexOf(seat) - SEATS.indexOf(first));
+  return { N: at("N"), E: at("E"), S: at("S"), W: at("W") };
+}
+
+export interface Contract {
+  level: number;
+  strain: Strain;
+  doubled: "" | "X" | "XX";
+}
+
+/** "4HX" → {4, H, X}. Returns null for "Pass" and unknown values. */
+export function parseContract(c: string | null | undefined): Contract | null {
+  const m = /^([1-7])(NT|N|S|H|D|C)(XX|X)?$/i.exec((c ?? "").trim());
+  if (!m) {
+    return null;
+  }
+  const st = m[2].toUpperCase();
+  const strain: Strain | null = st === "N" || st === "NT" ? "NT" : isSuit(st) ? st : null;
+  if (!strain) {
+    return null;
+  }
+  const dbl = m[3]?.toUpperCase();
+  return { level: Number(m[1]), strain, doubled: dbl === "X" || dbl === "XX" ? dbl : "" };
+}
+
+/** Tricks over (+) or under (−) the contract, as "=", "+1", "−2". */
+export function resultText(c: Contract | null, tricks: number | null): string {
+  if (!c || tricks === null) {
+    return "";
+  }
+  const d = tricks - (c.level + 6);
+  return d === 0 ? "=" : d > 0 ? `+${d}` : `−${-d}`;
+}
+
+export type Call =
+  | { kind: "bid"; level: number; strain: Strain }
+  | { kind: "pass" }
+  | { kind: "x" }
+  | { kind: "xx" };
+
+/** PBN Auction section "E\n1C Pass 1H Pass\n…" → dealer and calls. Notes like =1= and $n are dropped. */
+export function parseAuction(text: string | null): { dealer: Seat; calls: Array<Call> } | null {
+  if (!text) {
+    return null;
+  }
+  const [first, ...rest] = text.split(/\s+/).filter(Boolean);
+  const dealer = first;
+  if (!isSeat(dealer)) {
+    return null;
+  }
+  const calls: Array<Call> = [];
+  for (const tok of rest) {
+    if (/^(=\d+=|\$\d+|\*|AP|\+|-)$/i.test(tok)) {
+      if (/^AP$/i.test(tok)) {
+        calls.push({ kind: "pass" }, { kind: "pass" }, { kind: "pass" });
+      }
+      continue;
+    }
+    const t = tok.replace(/[!?]+$/, "");
+    if (/^pass$/i.test(t)) {
+      calls.push({ kind: "pass" });
+    } else if (/^x$/i.test(t)) {
+      calls.push({ kind: "x" });
+    } else if (/^xx$/i.test(t)) {
+      calls.push({ kind: "xx" });
+    } else {
+      const b = parseContract(t);
+      if (b) {
+        calls.push({ kind: "bid", level: b.level, strain: b.strain });
+      }
+    }
+  }
+  return { dealer, calls };
+}
+
+export interface Card {
+  suit: Suit;
+  rank: string;
+}
+export interface Trick {
+  leader: Seat;
+  cards: Partial<Record<Seat, Card>>;
+  winner: Seat | null;
+}
+
+const RANKS = "23456789TJQKA";
+export const parseCard = (t: string): Card | null => {
+  const m = /^([SHDC])([2-9TJQKA])$/i.exec(t.trim());
+  const suit = m?.[1].toUpperCase();
+  return m && isSuit(suit) ? { suit, rank: m[2].toUpperCase() } : null;
+};
+
+/**
+ * PBN Play section: first token is the opening leader, then rows of four cards in seat order
+ * starting from that leader (N E S W rotated). Each row is one trick in column order, so the
+ * leader of a later trick is found from the winner of the previous trick.
+ */
+export function parsePlay(text: string | null, trump: Strain | null): Array<Trick> {
+  if (!text) {
+    return [];
+  }
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const first = lines.shift()?.split(/\s+/)[0];
+  if (!isSeat(first)) {
+    return [];
+  }
+  const cols: Array<Seat> = [first, nextSeat(first), nextSeat(first, 2), nextSeat(first, 3)];
+  const tricks: Array<Trick> = [];
+  let leader: Seat = first;
+  for (const line of lines) {
+    const toks = line.split(/\s+/);
+    const cards: Partial<Record<Seat, Card>> = {};
+    toks.forEach((tok, i) => {
+      const c = parseCard(tok);
+      if (c && cols[i]) {
+        cards[cols[i]] = c;
+      }
+    });
+    if (Object.keys(cards).length === 0) {
+      continue;
+    }
+    const winner = trickWinner(leader, cards, trump);
+    tricks.push({ leader, cards, winner });
+    if (!winner) {
+      break;
+    }
+    leader = winner;
+  }
+  return tricks;
+}
+
+export function trickWinner(
+  leader: Seat,
+  cards: Partial<Record<Seat, Card>>,
+  trump: Strain | null,
+): Seat | null {
+  const led = cards[leader];
+  if (!led || Object.keys(cards).length < 4) {
+    return null;
+  }
+  let best: Seat = leader;
+  for (const s of SEATS) {
+    const c = cards[s];
+    const b = cards[best];
+    if (!c || !b) {
+      return null;
+    }
+    const beats =
+      (c.suit === b.suit && RANKS.indexOf(c.rank) > RANKS.indexOf(b.rank)) ||
+      (trump !== null && trump !== "NT" && c.suit === trump && b.suit !== trump);
+    if (beats) {
+      best = s;
+    }
+  }
+  return best;
+}
+
+/** One row of the field distribution: "rank,contract,decl,tricks,score,result,count". */
+export interface FieldRow {
+  rank: number;
+  contract: string;
+  declarer: Seat | null;
+  tricks: number | null;
+  score: number;
+  result: number;
+  count: number;
+}
+
+export function parseContractGroups(v: string | null): Array<FieldRow> {
+  if (!v) {
+    return [];
+  }
+  return v
+    .split(";")
+    .filter(Boolean)
+    .map((r) => {
+      const [rank, contract, decl, tricks, score, result, count] = r.split(",");
+      return {
+        rank: Number(rank),
+        contract: contract ?? "",
+        declarer: toSeatOrNull(decl),
+        tricks: tricks === undefined || tricks === "" ? null : Number(tricks),
+        score: Number(score),
+        result: Number(result),
+        count: Number(count),
+      };
+    });
+}
+
+/** Merge rows that differ only by source row (same contract, declarer, tricks, score). */
+export function mergeField(rows: Array<FieldRow>): Array<FieldRow> {
+  const map = new Map<string, FieldRow>();
+  for (const r of rows) {
+    const k = `${r.contract}|${r.declarer}|${r.tricks}|${r.score}`;
+    const m = map.get(k);
+    if (m) {
+      m.count += r.count;
+    } else {
+      map.set(k, { ...r });
+    }
+  }
+  return [...map.values()].sort(
+    (a, b) => b.score - a.score || a.contract.localeCompare(b.contract),
+  );
+}
+
+export const ordinal = (n: number) => {
+  const v = n % 100;
+  const d = n % 10;
+  const s = v >= 11 && v <= 13 ? "th" : d === 1 ? "st" : d === 2 ? "nd" : d === 3 ? "rd" : "th";
+  return `${n.toLocaleString("en-US")}${s}`;
+};
+
+export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");

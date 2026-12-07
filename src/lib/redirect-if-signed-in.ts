@@ -5,6 +5,6 @@ import { getUser } from "void/auth";
 /** ログイン済みならダッシュボードへ移動させる（ログイン・新規登録ページ用）。 */
 export function redirectIfSignedIn(c: CloudContext) {
   if (getUser()) {
-    throw new HTTPException(302, { res: c.redirect("/dashboard") });
+    throw new HTTPException(302, { res: c.redirect("/tournaments") });
   }
 }

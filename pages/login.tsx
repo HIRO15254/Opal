@@ -21,11 +21,11 @@ export default function LoginPage() {
         password: formString(formData, "password"),
       });
       if (error) {
-        return { error: error.message ?? "ログインに失敗しました", email };
+        return { error: error.message ?? "Could not log in", email };
       }
       // Transition（フォームアクション）の中なので resolveOn: "data" が必要。
       // 省略すると、画面の反映がこの処理の終了を待ち、お互いに待ち合って止まる。
-      await router.visit("/dashboard", { resolveOn: "data" });
+      await router.visit("/tournaments", { resolveOn: "data" });
       return { error: null, email };
     },
     { error: null, email: "" },
@@ -33,14 +33,14 @@ export default function LoginPage() {
 
   return (
     <AuthCard
-      title="ログイン"
+      title="Log in"
       action={submit}
       error={state.error}
       footer={
         <Text size="sm" mt="md" ta="center">
-          アカウントがない場合は{" "}
+          No account yet?{" "}
           <Anchor component={Link} href="/signup">
-            新規登録
+            Sign up
           </Anchor>
         </Text>
       }
@@ -48,14 +48,14 @@ export default function LoginPage() {
       {/* 送信後にフォームはリセットされるので、メールアドレスは defaultValue で戻す */}
       <TextInput
         name="email"
-        label="メールアドレス"
+        label="Email"
         type="email"
         autoComplete="email"
         required
         defaultValue={state.email}
       />
-      <PasswordInput name="password" label="パスワード" autoComplete="current-password" required />
-      <SubmitButton fullWidth>ログイン</SubmitButton>
+      <PasswordInput name="password" label="Password" autoComplete="current-password" required />
+      <SubmitButton fullWidth>Log in</SubmitButton>
     </AuthCard>
   );
 }

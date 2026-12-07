@@ -2,10 +2,10 @@ import { defineConfig } from "void/config";
 
 export default defineConfig({
   head: {
-    titleTemplate: "%s | Void App",
+    titleTemplate: "%s | Opal",
     meta: [
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { name: "description", content: "Vite+・Void・Cloudflare・Mantine 10 のアプリテンプレート" },
+      { name: "description", content: "Opal: review your Funbridge tournaments" },
     ],
     link: [{ rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
   },
