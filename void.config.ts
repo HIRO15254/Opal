@@ -17,7 +17,7 @@ export default defineConfig({
   // GitHub ログインなどを足すときは providers に追加し、
   // AUTH_<PROVIDER>_CLIENT_ID / AUTH_<PROVIDER>_CLIENT_SECRET を設定する。
   auth: {
-    providers: ["email"],
+    providers: ["email", "google"],
   },
   worker: {
     compatibility_date: "2026-03-24",

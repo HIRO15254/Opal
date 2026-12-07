@@ -3,12 +3,14 @@ import { Link, useRouter } from "@void/react";
 import { useActionState } from "react";
 import { auth } from "void/client";
 import { AuthCard } from "../src/components/AuthCard";
+import { GoogleSignInButton } from "../src/components/GoogleSignInButton";
 import { SubmitButton } from "../src/components/SubmitButton";
 import { formString } from "../src/lib/form-data";
+import type { Props } from "./login.server";
 
 type State = { error: string | null; email: string };
 
-export default function LoginPage() {
+export default function LoginPage({ oauthError }: Props) {
   const router = useRouter();
 
   // React のフォームアクション。送信中の表示は SubmitButton が useFormStatus で受け取る。
@@ -28,7 +30,7 @@ export default function LoginPage() {
       await router.visit("/dashboard", { resolveOn: "data" });
       return { error: null, email };
     },
-    { error: null, email: "" },
+    { error: oauthError, email: "" },
   );
 
   return (
@@ -37,12 +39,15 @@ export default function LoginPage() {
       action={submit}
       error={state.error}
       footer={
-        <Text size="sm" mt="md" ta="center">
-          アカウントがない場合は{" "}
-          <Anchor component={Link} href="/signup">
-            新規登録
-          </Anchor>
-        </Text>
+        <>
+          <GoogleSignInButton label="Google でログイン" />
+          <Text size="sm" mt="md" ta="center">
+            アカウントがない場合は{" "}
+            <Anchor component={Link} href="/signup">
+              新規登録
+            </Anchor>
+          </Text>
+        </>
       }
     >
       {/* 送信後にフォームはリセットされるので、メールアドレスは defaultValue で戻す */}
