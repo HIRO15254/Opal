@@ -18,7 +18,8 @@
 - フレームワーク: Void（`void` / `@void/react`）。ページは SSR、デプロイ先は Cloudflare Workers
 - UI: React 19（React Compiler 有効）、Mantine 10（`10.0.0-alpha.0` に固定）
 - データ: `void/db`（Drizzle）+ D1、入力検証は `void/drizzle-zod`
-- 認証: `void/auth`（Better Auth、メール + パスワードと Google。Google には `AUTH_GOOGLE_CLIENT_ID` / `AUTH_GOOGLE_CLIENT_SECRET` が必要）
+- 認証: `void/auth`（Better Auth、メール + パスワードと Google。Google には `AUTH_GOOGLE_CLIENT_ID` / `AUTH_GOOGLE_CLIENT_SECRET` が必要。
+  `env.ts` では Void 1.13.1 の不具合（必須にすると `vp dev` が起動しない）を避けるため optional にしている）
 
 ## コマンド
 
@@ -39,7 +40,9 @@
 ## ディレクトリ
 
 - `pages/`: 画面。`*.tsx` がコンポーネント、同名の `*.server.ts` が loader / action / head
-- `routes/api/`: API（Hono）。`routes/api/health.ts` は疎通確認用
+- `routes/api/`: API（Hono）。`health.ts` は疎通確認用。`import.ts` は Funbridge History Exporter（Chrome 拡張）が
+  PBN を1ファイルずつ送る口で、設定画面で発行した API トークン（`Authorization: Bearer opal_…`）で認証する。
+  `tokens.ts` はそのトークンの発行（ログイン中のユーザー用）
 - `middleware/`: 全リクエストに番号順で適用（配色スクリプト、ログインユーザーの共有）
 - `db/schema.ts`: アプリのテーブル。認証テーブルは `@auth-schema` から参照（`.void/` に自動生成）
 - `db/migrations/`: 生成した SQL。デプロイ時に順に適用される
