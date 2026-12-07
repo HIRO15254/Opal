@@ -3,6 +3,7 @@ import { Link, useRouter } from "@void/react";
 import { useActionState } from "react";
 import { auth } from "void/client";
 import { AuthCard } from "../src/components/AuthCard";
+import { GoogleSignInButton } from "../src/components/GoogleSignInButton";
 import { SubmitButton } from "../src/components/SubmitButton";
 import { formString } from "../src/lib/form-data";
 
@@ -39,12 +40,15 @@ export default function SignupPage() {
       action={submit}
       error={state.error}
       footer={
-        <Text size="sm" mt="md" ta="center">
-          Already have an account?{" "}
-          <Anchor component={Link} href="/login">
-            Log in
-          </Anchor>
-        </Text>
+        <>
+          <GoogleSignInButton label="Sign up with Google" />
+          <Text size="sm" mt="md" ta="center">
+            Already have an account?{" "}
+            <Anchor component={Link} href="/login">
+              Log in
+            </Anchor>
+          </Text>
+        </>
       }
     >
       <TextInput name="name" label="Name" autoComplete="name" required defaultValue={state.name} />

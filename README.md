@@ -6,7 +6,7 @@ VoidZero と Cloudflare の最新スタックで組んだ、認証つきのア�
 - **フレームワーク**: [Void](https://void.cloud) — ファイルベースのページと API、SSR、Cloudflare へのデプロイ
 - **UI**: React 19（React Compiler）+ [Mantine 10](https://alpha.mantine.dev)（alpha）
 - **データ**: Cloudflare D1 + Drizzle（`void/db`）
-- **認証**: Better Auth（`void/auth`、メール + パスワード）
+- **認証**: Better Auth（`void/auth`、メール + パスワード、Google）
 
 サンプルとして、ログインしたユーザーだけが使えるメモ帳（作成・削除）が入っています。
 

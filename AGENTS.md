@@ -18,7 +18,7 @@
 - フレームワーク: Void（`void` / `@void/react`）。ページは SSR、デプロイ先は Cloudflare Workers
 - UI: React 19（React Compiler 有効）、Mantine 10（`10.0.0-alpha.0` に固定）
 - データ: `void/db`（Drizzle）+ D1、入力検証は `void/drizzle-zod`
-- 認証: `void/auth`（Better Auth、メール + パスワード）
+- 認証: `void/auth`（Better Auth、メール + パスワードと Google。Google には `AUTH_GOOGLE_CLIENT_ID` / `AUTH_GOOGLE_CLIENT_SECRET` が必要）
 
 ## コマンド
 
@@ -135,5 +135,5 @@ SSR した画面は、JavaScript が読み込まれる（ハイドレーショ�
 ## このテンプレートに入れていないもの
 
 - PWA（Void の SSR 構成での作り方を確認できていないため）
-- ソーシャルログイン（`void.config.ts` の `auth.providers` に追加し、`AUTH_<PROVIDER>_CLIENT_ID` / `_SECRET` を設定すれば使える）
+- Google 以外のソーシャルログイン（`void.config.ts` の `auth.providers` に追加し、`AUTH_<PROVIDER>_CLIENT_ID` / `_SECRET` を設定すれば使える）
 - メール確認・パスワードリセット（Better Auth の設定を `auth.ts` に追加する）
