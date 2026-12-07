@@ -1,4 +1,14 @@
-import { Alert, Button, Card, FileButton, Group, Progress, Stack, Text } from "@mantine/core";
+import {
+  Alert,
+  Anchor,
+  Button,
+  Card,
+  FileButton,
+  Group,
+  Progress,
+  Stack,
+  Text,
+} from "@mantine/core";
 import { IconFileZip, IconUpload } from "@tabler/icons-react";
 import { action, Link } from "@void/react";
 import { useState } from "react";
@@ -108,7 +118,11 @@ export default function ImportPage({ tournamentCount }: Props) {
             )}
           </FileButton>
           <Text fz="xs" c="dimmed">
-            {tournamentCount} tournaments in Opal now.
+            {tournamentCount} tournaments in Opal now. To skip the files, create an API token in{" "}
+            <Anchor component={Link} href="/settings" fz="xs">
+              Settings
+            </Anchor>{" "}
+            and turn on &quot;Also send to Opal&quot; in the exporter&apos;s settings.
           </Text>
         </Stack>
       </Card>

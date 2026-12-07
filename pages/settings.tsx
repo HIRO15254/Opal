@@ -2,11 +2,12 @@ import { Card, Group, Stack, Text } from "@mantine/core";
 import { useRouter } from "@void/react";
 import { auth } from "void/client";
 import { ActionButton } from "../src/components/ActionButton";
+import { ApiTokens } from "../src/components/ApiTokens";
 import { ColorSchemeToggle } from "../src/components/ColorSchemeToggle";
 import { PageHeader } from "../src/components/ui";
 import type { Props } from "./settings.server";
 
-export default function SettingsPage({ user }: Props) {
+export default function SettingsPage({ user, tokens }: Props) {
   const router = useRouter();
   return (
     <Stack gap="sm" p="md" pt={4} maw={720} mx="auto">
@@ -25,6 +26,7 @@ export default function SettingsPage({ user }: Props) {
           <ColorSchemeToggle />
         </Group>
       </Card>
+      <ApiTokens tokens={tokens} />
       <Group>
         <ActionButton
           variant="default"

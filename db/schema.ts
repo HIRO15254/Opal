@@ -96,3 +96,26 @@ export const boards = sqliteTable(
   },
   (t) => [index("boards_tournament_idx").on(t.tournamentId, t.boardNo)],
 );
+
+// Personal API tokens: the Funbridge History Exporter sends PBN to /api/import with one.
+// Only the SHA-256 of the token is stored; the token itself is shown once when created.
+export const apiTokens = sqliteTable(
+  "api_tokens",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    hint: text("hint").notNull(), // last 4 characters, to tell tokens apart
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    lastUsedAt: text("last_used_at"),
+  },
+  (t) => [
+    uniqueIndex("api_tokens_hash_idx").on(t.tokenHash),
+    index("api_tokens_user_idx").on(t.userId),
+  ],
+);
