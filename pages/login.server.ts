@@ -9,8 +9,8 @@ export const loader = defineHandler((c) => {
   // Google ログインに失敗すると、Better Auth が /login?error=<コード> に戻す
   const oauthError = c.req.query("error");
   return {
-    oauthError: oauthError ? `Google でのログインに失敗しました（${oauthError}）` : null,
+    oauthError: oauthError ? `Google sign-in failed (${oauthError})` : null,
   };
 });
 
-export const head = defineHead(() => ({ title: "ログイン" }));
+export const head = defineHead(() => ({ title: "Log in" }));

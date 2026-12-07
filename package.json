@@ -20,6 +20,8 @@
   "dependencies": {
     "@mantine/core": "10.0.0-alpha.0",
     "@mantine/hooks": "10.0.0-alpha.0",
+    "@tabler/icons-react": "^3.55.0",
+    "bridge-dds": "1.4.0",
     "hono": "^4.11.9",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",

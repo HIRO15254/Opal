@@ -1,7 +1,13 @@
-import { defineHead } from "void";
+import { HTTPException } from "hono/http-exception";
+import { defineHandler, defineHead } from "void";
+import { getUser } from "void/auth";
 
-// トップページは、サイト名だけをタイトルにする（「%s | Void App」を付けない）
-export const head = defineHead(() => ({
-  title: "Void App",
-  titleTemplate: "",
-}));
+// Signed-in users go straight to their tournaments.
+export const loader = defineHandler((c) => {
+  if (getUser()) {
+    throw new HTTPException(302, { res: c.redirect("/tournaments") });
+  }
+  return {};
+});
+
+export const head = defineHead(() => ({ title: "Opal", titleTemplate: "" }));

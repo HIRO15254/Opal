@@ -14,7 +14,7 @@ export function ColorSchemeToggle() {
     <ActionIcon
       variant="default"
       size="lg"
-      aria-label="配色を切り替える"
+      aria-label="Toggle colour scheme"
       onClick={toggleColorScheme}
     >
       <Box component="span" darkHidden aria-hidden>

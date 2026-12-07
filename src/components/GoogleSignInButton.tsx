@@ -28,7 +28,7 @@ function GoogleIcon() {
 
 /**
  * Google でログインするボタン（ログイン・新規登録画面の下に置く）。
- * 押すと Google の画面へ移動し、戻ってきたら /dashboard を開く。
+ * 押すと Google の画面へ移動し、戻ってきたら /tournaments を開く。
  * Google 側で失敗した場合は /login?error=... に戻る（login.server.ts で表示）。
  */
 export function GoogleSignInButton({ label }: { label: string }) {
@@ -36,7 +36,7 @@ export function GoogleSignInButton({ label }: { label: string }) {
 
   return (
     <Stack mt="lg" gap="md">
-      <Divider label="または" labelPosition="center" />
+      <Divider label="or" labelPosition="center" />
       {error && (
         <Alert color="red" variant="light">
           {error}
@@ -51,11 +51,11 @@ export function GoogleSignInButton({ label }: { label: string }) {
           // 成功するとブラウザが Google へ移動するので、ボタンは移動するまで loading のまま。
           const { error } = await auth.signIn.social({
             provider: "google",
-            callbackURL: "/dashboard",
+            callbackURL: "/tournaments",
             errorCallbackURL: "/login",
           });
           if (error) {
-            setError(error.message ?? "Google でのログインを開始できませんでした");
+            setError(error.message ?? "Could not start Google sign-in");
           }
         }}
       >
