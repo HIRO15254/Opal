@@ -12,11 +12,12 @@ import {
   partner,
   sameSide,
   SEATS,
+  SUIT_SYMBOL,
   SUITS,
   toSeatOrNull,
 } from "../bridge";
 import type { DdCard } from "./dd";
-import { leadFrom, ORDER, returnFrom } from "./leads";
+import { frenchLeadFrom, leadFrom, ORDER, returnFrom } from "./leads";
 
 export type Hand = Record<Suit, string>;
 
@@ -170,40 +171,53 @@ export function fits(h: Hand, s: Shows): boolean {
   return !s.holding || s.holding.anyOf.includes(h[s.holding.suit]);
 }
 
-const range = ([lo, hi]: [number, number], max: number) =>
-  lo === hi ? `exactly ${lo}` : hi >= max ? `${lo}+` : lo === 0 ? `at most ${hi}` : `${lo}-${hi}`;
+const range = ([lo, hi]: [number, number], max: number, unit: string) =>
+  lo === hi
+    ? `${lo}${unit}`
+    : hi >= max
+      ? `${lo}${unit}以上`
+      : lo === 0
+        ? `${hi}${unit}以下`
+        : `${lo}〜${hi}${unit}`;
 
 /** A claim in words. `gone` drops holdings that cards seen since have ruled out. */
 export function describe(s: Shows, gone: Array<string> = []): string {
   const parts: Array<string> = [];
   if (s.hcp) {
-    parts.push(`${range(s.hcp, 37)} HCP`);
+    parts.push(`HCP ${range(s.hcp, 37, "")}`);
   }
   if (s.balanced) {
-    parts.push("balanced");
+    parts.push("バランス型");
   }
   for (const u of SUITS) {
     const r = s.length?.[u];
     if (r) {
-      parts.push(`${range(r, 13)} ${u}`);
+      parts.push(`${SUIT_SYMBOL[u]}${range(r, 13, "枚")}`);
     }
   }
   for (const [a, op, b] of s.compare ?? []) {
+    const [x, y] = [SUIT_SYMBOL[a], SUIT_SYMBOL[b]];
     parts.push(
-      `${a} ${op === "=" ? "as long as" : op === ">" ? "longer than" : "at least as long as"} ${b}`,
+      op === "="
+        ? `${x}と${y}が同じ長さ`
+        : op === ">"
+          ? `${x}が${y}より長い`
+          : `${x}が${y}と同じかより長い`,
     );
   }
   if (s.either) {
-    parts.push(`either ${s.either.map((x) => `(${describe(x, gone)})`).join(" or ")}`);
+    parts.push(`次のいずれか: ${s.either.map((x) => `（${describe(x, gone)}）`).join("または")}`);
   }
   if (s.holding) {
     const { suit, anyOf } = s.holding;
     const left = anyOf.filter((h) => !h.split("").some((r) => gone.includes(suit + r)));
     parts.push(
-      `${suit} dealt as ${left.slice(0, 8).join(" or ") || "nothing consistent"}${left.length > 8 ? ` or ${left.length - 8} more` : ""}`,
+      left.length === 0
+        ? `${SUIT_SYMBOL[suit]}の持ち札: 矛盾しないものなし`
+        : `${SUIT_SYMBOL[suit]}の持ち札は ${left.slice(0, 8).join(" / ")}${left.length > 8 ? ` ほか${left.length - 8}通り` : ""}`,
     );
   }
-  return parts.join(", ");
+  return parts.join("、");
 }
 
 /** The calls of an auction with their seats; null when there is no auction. */
@@ -281,7 +295,7 @@ export function buildInfo(a: {
     certainty: r.certainty,
     phase: "auction",
     n: r.call,
-    note: `call ${r.call} ${calls[r.call - 1].text}: ${r.note}`,
+    note: `コール${r.call} ${calls[r.call - 1].text}: ${r.note}`,
   }));
 
   const mine = { ...hands[a.hero] };
@@ -339,7 +353,10 @@ export function buildInfo(a: {
           !leads.some((l) => l.suit === suit && l.seat === c.seat);
         const anyOf =
           c.n === 1
-            ? holdingsFor(rank, others, (h) => leadFrom(h, suitContract))
+            ? holdingsFor(rank, others, (h) =>
+                // Funbridge's robots in East-West lead by the French rules, partner by the user's.
+                (sameSide(c.seat, a.hero) ? leadFrom : frenchLeadFrom)(h, suitContract),
+              )
             : returning
               ? holdingsFor(rank, others, returnFrom).map((left) =>
                   ORDER.split("")
@@ -355,7 +372,7 @@ export function buildInfo(a: {
             certainty: "inferred",
             phase: "play",
             n: c.n,
-            note: `card ${c.n} ${c.card}: ${c.n === 1 ? "the opening lead follows the lead agreements" : "a return of partner's suit is top of two left or the original fourth best"}`,
+            note: `カード${c.n} ${c.card}: ${c.n === 1 ? (sameSide(c.seat, a.hero) ? "オープニングリードは自分たちのリードの約束どおり" : "オープニングリードは相手のリードの約束（NTは4th best、スーツはpair-impair）どおり") : "パートナーのスーツの返しは、残り2枚なら上、3枚以上なら元の4th best"}`,
           });
         }
       }

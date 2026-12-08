@@ -1,7 +1,9 @@
-// Server only: the user's boards as the review reads them, and the saved readings and reviews.
+// Server only: the user's boards as the review reads them, and the saved readings, reviews and
+// solver lab state.
 import { boardReviews, boards, tournaments } from "@schema";
 import { and, db, eq, sql } from "void/db";
 import type { Claim, ReadCard, ReviewBoard } from "./info";
+import type { SavedLab } from "./lab";
 import type { Odds } from "./odds";
 import type { Review } from "./prompt";
 
@@ -64,7 +66,7 @@ export async function getSaved(userId: string, key: string) {
 const added = (costUsd: number) => sql`${boardReviews.costUsd} + ${costUsd}`;
 const now = sql`(datetime('now'))`;
 
-/** Saves the reading of the auction. A review written from an earlier reading is dropped. */
+/** Saves the reading of the auction. A review and a lab state from an earlier reading are dropped. */
 export async function saveReading(
   userId: string,
   key: string,
@@ -80,6 +82,7 @@ export async function saveReading(
         review: null,
         claims: null,
         odds: null,
+        lab: null,
         model: v.model,
         costUsd: added(v.costUsd),
         updatedAt: now,
@@ -87,7 +90,10 @@ export async function saveReading(
     });
 }
 
-/** Saves the review, with the odds it was written from, on the row its reading made. */
+/**
+ * Saves the review, with the odds it was written from, on the row its reading made. The lab
+ * starts again from these odds.
+ */
 export async function saveReview(
   userId: string,
   key: string,
@@ -99,9 +105,34 @@ export async function saveReview(
       review: v.review,
       claims: v.claims,
       odds: v.odds,
+      lab: null,
       model: v.model,
       costUsd: added(v.costUsd),
       updatedAt: now,
     })
     .where(and(eq(boardReviews.userId, userId), eq(boardReviews.boardKey, key)));
+}
+
+/**
+ * Saves what the solver lab holds. `since` is the row's updatedAt when the lab was opened: a row
+ * read or reviewed again since is left alone. False when nothing was saved.
+ */
+export async function saveLab(
+  userId: string,
+  key: string,
+  since: string,
+  lab: SavedLab,
+): Promise<boolean> {
+  const saved = await db
+    .update(boardReviews)
+    .set({ lab })
+    .where(
+      and(
+        eq(boardReviews.userId, userId),
+        eq(boardReviews.boardKey, key),
+        eq(boardReviews.updatedAt, since),
+      ),
+    )
+    .returning({ id: boardReviews.id });
+  return saved.length > 0;
 }

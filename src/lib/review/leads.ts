@@ -1,5 +1,6 @@
-// Standard lead agreements (SAYC), as functions of a suit holding. They check the user's own
-// leads and turn a hidden hand's lead into what that hand can hold. Ranks run high to low.
+// Lead agreements as functions of a suit holding: SAYC for the user's side, the French ones for
+// Funbridge's robots in East-West. They check the user's own leads and turn a hidden hand's lead
+// into what that hand can hold. Ranks run high to low.
 
 export const ORDER = "AKQJT98765432";
 
@@ -27,6 +28,41 @@ export function leadFrom(holding: string, suitContract: boolean): string {
   }
   // Fourth best with an honor, second highest without.
   return honor(a) ? holding[3] : b;
+}
+
+/**
+ * The card Funbridge's robots lead in East-West (the French Federation's rules): fourth best
+ * against notrump, "pair-impair" (count) against a suit.
+ */
+export function frenchLeadFrom(holding: string, suitContract: boolean): string {
+  const [a, b, c] = holding;
+  const n = holding.length;
+  if (n <= 2) {
+    // The king from AK doubleton against a suit, so that partner does not wait for a third round.
+    return suitContract && holding === "AK" ? "K" : a;
+  }
+  const backed = n === 3 || ORDER.indexOf(c) - ORDER.indexOf(b) <= 2;
+  if (honor(a) && touching(a, b) && (suitContract || backed)) {
+    return a;
+  }
+  if (honor(a) && honor(b) && touching(b, c)) {
+    return b;
+  }
+  if (!suitContract) {
+    // From three headed by an honor the middle card; from small cards the highest, or the second.
+    if (n === 3) {
+      return honor(a) ? b : a;
+    }
+    return honor(a) ? holding[3] : b;
+  }
+  if (n % 2 === 1) {
+    return holding[n - 1];
+  }
+  // Four: third best with an honor, second without. Six or more: fifth with an honor, else third.
+  if (n === 4) {
+    return honor(a) ? c : b;
+  }
+  return honor(a) ? holding[4] : c;
 }
 
 /** The agreed card when returning partner's suit: top of two left, else the original fourth best. */

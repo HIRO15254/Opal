@@ -19,7 +19,7 @@ export default function ReviewPage({
   return (
     <Stack gap="sm" p="md" pt={4} maw={1100} mx="auto">
       <PageHeader
-        title={`Review · Board ${board.boardNo}`}
+        title={`レビュー · ボード ${board.boardNo}`}
         back={routeUrl("/boards/[id]", { params: { id: String(id) } })}
       />
       <BoardReview
@@ -32,20 +32,24 @@ export default function ReviewPage({
         saved={saved}
       />
       {reviewable && board.play && (
-        <Section title="Solver lab">
+        <Section title="ソルバーラボ">
           {lab ? (
-            // Keyed by the saved row, so that a new review restarts the lab from its odds.
+            // Keyed by the saved row, so that a new reading or review restarts the lab from it.
             <SolverLab
               key={`${id}:${lab.updatedAt}`}
+              id={id}
               board={board}
               hero={hero}
               read={lab.read}
               initial={lab.odds}
+              saved={lab.saved}
+              since={lab.updatedAt}
             />
           ) : (
             <Text fz="sm" c="dimmed">
-              Review the board first: the lab starts from the review&apos;s reading of the auction
-              and its odds, and lets you switch claims off, add your own and solve again.
+              {
+                "先にボードをレビューしてください。ラボはレビューが読んだオークションとその確率から始まり、情報のオン・オフや追加をして計算し直せます。ラボの内容は保存され、次に開いたときも残ります。"
+              }
             </Text>
           )}
         </Section>

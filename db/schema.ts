@@ -2,6 +2,7 @@ import { userTable } from "@auth-schema";
 import { sql } from "void/db";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "void/schema-d1";
 import type { Claim, ReadCard } from "../src/lib/review/info";
+import type { SavedLab } from "../src/lib/review/lab";
 import type { Odds } from "../src/lib/review/odds";
 import type { Review } from "../src/lib/review/prompt";
 
@@ -171,6 +172,9 @@ export const boardReviews = sqliteTable(
     // The odds of each decision the review was written from, in the order of the play. The review
     // page's solver lab starts from them instead of solving again.
     odds: text("odds", { mode: "json" }).$type<Array<Odds>>(),
+    // What the solver lab holds for the board: claims switched off or added, settings and the odds
+    // last solved. Dropped with the review whenever the auction is read or the board reviewed again.
+    lab: text("lab", { mode: "json" }).$type<SavedLab>(),
     model: text("model").notNull(),
     costUsd: real("cost_usd").notNull(), // estimated cost of every call made for this board
     updatedAt: text("updated_at")

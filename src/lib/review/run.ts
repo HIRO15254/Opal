@@ -2,6 +2,7 @@
 // leave a usage record. The double dummy work is done in the browser and arrives as `cards` and
 // `odds`; everything else is rebuilt here from the board in the database.
 import { z } from "zod";
+import type { Seat } from "../bridge";
 import { nextSeat, parseContract, parsePlay, toSeat } from "../bridge";
 import type { ClaudeResult, Message, SystemBlock } from "../claude";
 import { callClaude, ClaudeError } from "../claude";
@@ -12,7 +13,7 @@ import type { DdCard } from "./dd";
 import { buildFacts } from "./facts";
 import type { Claim, ReadCard, ReviewBoard } from "./info";
 import { buildInfo, listCalls } from "./info";
-import { FUNBRIDGE_RULES, SAYC } from "./knowledge";
+import { FUNBRIDGE_OPPONENTS, FUNBRIDGE_RULES, SAYC } from "./knowledge";
 import type { Odds } from "./odds";
 import type { Review } from "./prompt";
 import { buildRetryPrompt, buildReviewSystem, parseReview } from "./prompt";
@@ -78,6 +79,57 @@ export const SOLVED = {
     .max(52),
 };
 
+const Certain = z.enum(["agreed", "inferred"]);
+const Points = z.tuple([z.number().int().min(0).max(37), z.number().int().min(0).max(37)]);
+const Length = z.tuple([z.number().int().min(0).max(13), z.number().int().min(0).max(13)]);
+// Settings are typed in number fields that clamp only on blur, so anything sensible is kept.
+const Setting = z.number().min(0).max(10_000);
+
+/** What the solver lab keeps of a board between visits (SavedLab). */
+export const SAVED_LAB = z.object({
+  switched: z
+    .array(z.object({ id: z.string().max(10), on: z.boolean(), certainty: Certain }))
+    .max(300),
+  added: z
+    .array(
+      z.object({
+        id: z.string().max(10),
+        seat: SeatName,
+        certainty: Certain,
+        on: z.boolean(),
+        shows: z.object({
+          hcp: Points.optional(),
+          length: z
+            .object({
+              S: Length.optional(),
+              H: Length.optional(),
+              D: Length.optional(),
+              C: Length.optional(),
+            })
+            .optional(),
+          balanced: z.literal(true).optional(),
+        }),
+      }),
+    )
+    .max(100),
+  settings: z.object({
+    deals: Setting,
+    agreed: Setting,
+    inferred: Setting,
+    fine: Setting,
+    mistake: Setting,
+  }),
+  results: z
+    .array(
+      z.object({
+        n: z.number().int().min(1).max(52),
+        odds: SOLVED.odds.element,
+        ms: z.number().min(0).nullable(),
+      }),
+    )
+    .max(52),
+});
+
 type Checked<T> = { ok: true; value: T } | { ok: false; issues: Array<string> };
 
 /** Asks Claude, checks the answer and retries once with the issues. Throws ClaudeError. */
@@ -131,10 +183,14 @@ async function ask<T>(a: {
   }
 }
 
-/** What each call of the auction shows under the system card. Claude sees the calls, no hand. */
+/**
+ * What each call of the auction shows under the system card of the caller's side. Claude sees the
+ * calls, no hand.
+ */
 export async function readAuction(
   userId: string,
   board: ReviewBoard,
+  hero: Seat,
 ): Promise<{ reading: Array<ReadCard>; costUsd: number }> {
   const auction = listCalls(board.auction);
   if (!auction) {
@@ -143,10 +199,11 @@ export async function readAuction(
   const { value, costUsd: cost } = await ask({
     userId,
     effort: "low",
-    system: buildReadSystem({ card: SAYC, rules: FUNBRIDGE_RULES }),
+    system: buildReadSystem({ card: SAYC, opponents: FUNBRIDGE_OPPONENTS, rules: FUNBRIDGE_RULES }),
     prompt: buildReadPrompt({
       dealer: auction.dealer,
       vulnerable: board.vulnerable,
+      hero,
       calls: auction.calls,
     }),
     check: (text): Checked<Array<ReadCard>> => {
@@ -184,8 +241,6 @@ export async function writeReview(a: {
   reading: Array<ReadCard>;
   cards: Array<DdCard>;
   odds: Array<Odds>;
-  /** Language of the review text, e.g. "Japanese". */
-  language: string;
 }): Promise<{ review: Review; claims: Array<Claim>; costUsd: number }> {
   const { board } = a.owned;
   const info = buildInfo({
@@ -214,9 +269,10 @@ export async function writeReview(a: {
     effort: "medium",
     system: buildReviewSystem({
       card: SAYC,
+      opponents: FUNBRIDGE_OPPONENTS,
       rules: FUNBRIDGE_RULES,
       learned: [],
-      language: a.language,
+      language: "Japanese",
     }),
     prompt: facts.sheet,
     check: (text): Checked<Review> => {

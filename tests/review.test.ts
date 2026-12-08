@@ -11,7 +11,7 @@ import type { Hand, Info, ReadCard, Shows } from "../src/lib/review/info";
 import { buildInfo, fits } from "../src/lib/review/info";
 import type { LearnedEntry } from "../src/lib/review/knowledge";
 import { selectKnowledge } from "../src/lib/review/knowledge";
-import { leadFrom, returnFrom } from "../src/lib/review/leads";
+import { frenchLeadFrom, leadFrom, returnFrom } from "../src/lib/review/leads";
 import { parseIngest } from "../src/lib/review/learn";
 import type { Odds } from "../src/lib/review/odds";
 import { analyseOdds, judge } from "../src/lib/review/odds";
@@ -135,6 +135,28 @@ describe("lead agreements", () => {
   it("returns the top of two cards left and the original fourth best of more", () => {
     expect(returnFrom("95")).toBe("9");
     expect(returnFrom("965")).toBe("5");
+  });
+
+  // Funbridge's robots in East-West, with the French Federation's examples.
+  it.each([
+    ["AT853", false, "5"], // fourth best with an honor against notrump
+    ["QJ53", false, "3"],
+    ["K73", false, "7"], // the middle card from three headed by an honor
+    ["9875", false, "8"], // the second highest from small cards
+    ["853", false, "8"],
+    ["K7543", true, "3"], // pair-impair: the lowest from an odd number
+    ["T87", true, "7"],
+    ["Q652", true, "5"], // from four, the third best with an honor
+    ["KT43", true, "4"],
+    ["9763", true, "7"], // and the second best without one
+    ["K87652", true, "5"], // from six, the fifth best with an honor
+    ["987542", true, "7"], // and the third best without one
+    ["84", true, "8"],
+    ["AK", true, "K"], // the king from AK doubleton
+    ["AK5", true, "A"],
+    ["KQ52", true, "K"],
+  ])("the opponents lead from %s (suit contract: %s) the %s", (holding, suitContract, rank) => {
+    expect(frenchLeadFrom(holding, suitContract)).toBe(rank);
   });
 });
 
@@ -347,9 +369,11 @@ describe("buildFacts", () => {
     const at = facts.sheet.slice(facts.sheet.indexOf("#9 DECIDE"), facts.sheet.indexOf("#10 "));
     expect(at).toContain("the user S S:AT2 H:95 D:J7 C:KQ32 | dummy W S:QJ9 H:KT72 D:K C:984");
     expect(at).toContain("N and E started with 17 HCP");
-    expect(at).toContain("Known: I3 [agreed] E: 12-14 HCP, balanced, at most 3 S, at most 3 H");
+    expect(at).toContain(
+      "Known: I3 [agreed] E: HCP 12〜14、バランス型、♠\uFE0E3枚以下、♥\uFE0E3枚以下",
+    );
     // East has followed with the D3 since, so North's Q53 and Q9653 are gone.
-    expect(at).toContain("Known: I5 [inferred] N: D dealt as Q5 or Q965 (");
+    expect(at).toContain("Known: I5 [inferred] N: ♦\uFE0Eの持ち札は Q5 / Q965 (");
     expect(at).toContain("played CK (1st of KQ32). COMPUTED: ");
   });
 
@@ -363,7 +387,7 @@ describe("buildFacts", () => {
     const built = buildInfo({ board, hero: "S", cards: [], read: [pass] });
     const sheet = built && buildFacts({ info: built, scoring: "IMP", odds: [] }).sheet;
     expect(sheet).toContain(
-      "I1 [inferred] S: at most 11 HCP (call 2 Pass: pass) | the user's hand does NOT fit",
+      "I1 [inferred] S: HCP 11以下 (コール2 Pass: pass) | the user's hand does NOT fit",
     );
   });
 });

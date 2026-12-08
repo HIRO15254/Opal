@@ -7,6 +7,16 @@ export type Strain = Suit | "NT";
 export const SEATS: Array<Seat> = ["N", "E", "S", "W"];
 export const SUITS: Array<Suit> = ["S", "H", "D", "C"];
 export const STRAINS: Array<Strain> = ["NT", "S", "H", "D", "C"];
+/**
+ * Suit symbols for plain text. U+FE0E asks for the text glyph; without it Windows draws ♦ and ♥
+ * as emoji. Where a component can be used, SuitIcon draws them in colour.
+ */
+export const SUIT_SYMBOL: Record<Suit, string> = {
+  S: "♠\uFE0E",
+  H: "♥\uFE0E",
+  D: "♦\uFE0E",
+  C: "♣\uFE0E",
+};
 
 export const isSeat = (v: string | null | undefined): v is Seat =>
   v === "N" || v === "E" || v === "S" || v === "W";

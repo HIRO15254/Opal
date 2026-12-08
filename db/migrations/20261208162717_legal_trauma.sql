@@ -1,0 +1,1 @@
+ALTER TABLE `board_reviews` ADD `lab` text;

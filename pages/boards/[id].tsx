@@ -198,7 +198,7 @@ export default function BoardPage({ board: b, tournament: t, prevId, nextId }: P
             size="xs"
             leftSection={<IconNotes size={14} />}
           >
-            Review &amp; solve
+            レビュー・ソルブ
           </Button>
         </Group>
       )}

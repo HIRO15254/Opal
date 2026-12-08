@@ -87,6 +87,8 @@ ${renderKnowledge(FRAMEWORK)}`;
 export function buildReviewSystem(a: {
   /** The user's agreements, e.g. SAYC. */
   card: string;
+  /** The opponents' agreements, e.g. FUNBRIDGE_OPPONENTS. */
+  opponents: string;
   /** Where the board was played, e.g. FUNBRIDGE_RULES. */
   rules: string;
   /** Learned entries picked for this board (selectKnowledge). */
@@ -96,6 +98,7 @@ export function buildReviewSystem(a: {
 }): Array<SystemBlock> {
   const own = [
     `SYSTEM CARD (the user's agreements)\n${a.card}`,
+    `OPPONENTS' SYSTEM CARD (how the opponents bid, lead and signal)\n${a.opponents}`,
     `RULES\n${a.rules}`,
     ...(a.learned.length > 0
       ? [

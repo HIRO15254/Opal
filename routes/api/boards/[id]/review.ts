@@ -15,15 +15,15 @@ export const POST = defineHandler.withValidator({
 })(async (c, { body }) => {
   const user = requireAuth(c);
   if (!canReview(user)) {
-    throw new HTTPException(403, { message: "Not allowed" });
+    throw new HTTPException(403, { message: "レビューは管理者のみ使えます" });
   }
   const owned = await findBoard(user.id, Number(c.req.param("id")));
   if (!owned) {
-    throw new HTTPException(404, { message: "Board not found" });
+    throw new HTTPException(404, { message: "ボードが見つかりません" });
   }
   const saved = await getSaved(user.id, owned.key);
   if (!saved) {
-    throw new HTTPException(409, { message: "The auction has not been read yet" });
+    throw new HTTPException(409, { message: "オークションがまだ読まれていません" });
   }
   const { review, claims, costUsd } = await asHttp(() =>
     writeReview({
@@ -32,7 +32,6 @@ export const POST = defineHandler.withValidator({
       reading: saved.reading,
       cards: body.cards,
       odds: body.odds,
-      language: /^ja\b/i.test(c.req.header("accept-language") ?? "") ? "Japanese" : "English",
     }),
   );
   await saveReview(user.id, owned.key, {

@@ -35,12 +35,14 @@ export const loader = defineHandler(async (c) => {
           updatedAt: saved.updatedAt,
         }
       : null,
-    // The solver lab below the review starts from the review's reading and odds; null until the
-    // auction has been read, odds null until a review has been written from it.
+    // The solver lab below the review starts from the review's reading and odds, or from what it
+    // held when it was last used; null until the auction has been read, odds null until a review
+    // has been written from it.
     lab: saved
       ? {
           read: saved.reading,
           odds: saved.review ? saved.odds : null,
+          saved: saved.lab,
           updatedAt: saved.updatedAt,
         }
       : null,
@@ -48,5 +50,5 @@ export const loader = defineHandler(async (c) => {
 });
 
 export const head = defineHead<Props>((_c, props) => ({
-  title: `Review · Board ${props.board.boardNo}`,
+  title: `レビュー · ボード ${props.board.boardNo}`,
 }));

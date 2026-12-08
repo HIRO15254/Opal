@@ -42,17 +42,16 @@ type Step = { at: "reading" } | { at: "solving"; done: number; of: number } | { 
 const STEPS = ["reading", "solving", "writing"] as const;
 /** Deals drawn for each decision (a quarter of it before dummy is seen). */
 const DEALS = 200;
-
-const tricks = (n: number) => `${n} ${n === 1 ? "trick" : "tricks"}`;
+const CERTAINTY_LABEL: Record<Claim["certainty"], string> = { agreed: "約束", inferred: "推測" };
 
 function Steps({ step }: { step: Step }) {
   const at = STEPS.indexOf(step.at);
   const labels = [
-    "Reading the auction",
+    "オークションを読んでいます",
     step.at === "solving"
-      ? `Computing the odds (decision ${step.done + 1} of ${step.of})`
-      : "Computing the odds",
-    "Writing the review",
+      ? `確率を計算しています（判断 ${step.done + 1} / ${step.of}）`
+      : "確率を計算します",
+    "レビューを書いています",
   ];
   return (
     <Stack gap={4}>
@@ -67,11 +66,15 @@ function Steps({ step }: { step: Step }) {
         </Group>
       ))}
       <Text fz="xs" c="dimmed">
-        About a minute. Keep this page open.
+        1分ほどかかります。このページを開いたままにしてください。
       </Text>
     </Stack>
   );
 }
+
+/** One claim of the ledger in words: id, seat, certainty and what it shows. */
+const claimText = (c: Claim) =>
+  `${c.id} · ${c.seat}（${CERTAINTY_LABEL[c.certainty]}）: ${describe(c.shows)}`;
 
 /** What a judgement rests on: the claims of the ledger and the knowledge entries it cites. */
 function Basis({
@@ -92,7 +95,7 @@ function Basis({
     <Stack gap={1}>
       {cited.map((c) => (
         <Text key={c.id} fz="xs" c="dimmed">
-          {c.id} · {c.seat} {c.certainty}: {describe(c.shows)}
+          {claimText(c)}
         </Text>
       ))}
       {entries.map((e) => (
@@ -137,7 +140,7 @@ function ReviewView({ saved }: { saved: SavedReview }) {
       </Card>
 
       {review.bidding.length > 0 && (
-        <Section title="Bidding">
+        <Section title="ビッド">
           {review.bidding.map((b) => (
             <Judgement
               key={b.call}
@@ -145,12 +148,12 @@ function ReviewView({ saved }: { saved: SavedReview }) {
               head={
                 <>
                   <Text fz="xs" c="dimmed">
-                    Call {b.call}
+                    コール{b.call}
                   </Text>
                   <CallText text={b.text} />
                   <VerdictBadge verdict={b.verdict} />
                   <Text fz="sm" c="dimmed" component="div">
-                    indicated{" "}
+                    推奨{" "}
                     <Box component="span" style={{ display: "inline-flex", gap: 6 }}>
                       {[...new Set(b.indicated)].map((c) => (
                         <CallText key={c} text={c} />
@@ -167,7 +170,7 @@ function ReviewView({ saved }: { saved: SavedReview }) {
       )}
 
       {review.play.length > 0 && (
-        <Section title="Play">
+        <Section title="プレイ">
           {review.play.map((p) => (
             <Judgement
               key={p.card}
@@ -175,26 +178,26 @@ function ReviewView({ saved }: { saved: SavedReview }) {
               head={
                 <>
                   <Text fz="xs" c="dimmed">
-                    #{p.card} · trick {p.trick}
+                    #{p.card} · {p.trick}トリック目
                   </Text>
                   <PlayingCard card={p.played} />
                   <VerdictBadge verdict={p.verdict} />
                   <Text fz="sm" c="dimmed" component="div">
-                    indicated <CardList cards={p.indicated} />
+                    推奨 <CardList cards={p.indicated} />
                   </Text>
                 </>
               }
             >
               <Basis because={p.because} knowledge={p.knowledge} claims={claims} />
               <Text fz="xs" c="dimmed" component="div">
-                Gives up {p.loss.toFixed(2)} expected tricks over the deals that fit what was known
-                ({p.sure.toFixed(2)} clear of sampling error). On the actual deal it gave up{" "}
+                {`分かっていたことに合うディールで、期待トリックの損失 ${p.loss.toFixed(2)}（サンプリング誤差を除いて ${p.sure.toFixed(2)}）。実際のディールでは`}
                 {p.dd.cost > 0 ? (
                   <>
-                    {tricks(p.dd.cost)} double dummy; <CardList cards={p.dd.kept} /> would not have.
+                    ダブルダミーで{p.dd.cost}トリックの損でした。損のないカード:{" "}
+                    <CardList cards={p.dd.kept} />
                   </>
                 ) : (
-                  "nothing double dummy."
+                  "ダブルダミーでも損はありませんでした。"
                 )}
               </Text>
             </Judgement>
@@ -203,7 +206,7 @@ function ReviewView({ saved }: { saved: SavedReview }) {
       )}
 
       {review.lessons.length > 0 && (
-        <Section title="Lessons">
+        <Section title="教訓">
           <Card withBorder padding="sm">
             <List size="sm" spacing={4}>
               {review.lessons.map((l) => (
@@ -215,14 +218,14 @@ function ReviewView({ saved }: { saved: SavedReview }) {
       )}
 
       {claims.length > 0 && (
-        <Section title="What was known about the hidden hands">
+        <Section title="見えないハンドについて分かっていたこと">
           <Card withBorder padding="sm">
             <Stack gap={4}>
               {claims.map((c) => (
                 <Text key={c.id} fz="xs">
-                  {c.id} · {c.seat} {c.certainty}: {describe(c.shows)}{" "}
+                  {claimText(c)}{" "}
                   <Text span inherit c="dimmed">
-                    ({c.note})
+                    （{c.note}）
                   </Text>
                 </Text>
               ))}
@@ -277,7 +280,7 @@ export function BoardReview({
       });
       const info = await lab.open(board, hero, reading);
       if (!info) {
-        throw new Error("This board has no contract or no auction to review.");
+        throw new Error("このボードにはレビューできるコントラクトかオークションがありません。");
       }
       const odds: Array<Odds> = [];
       // One decision at a time, so that the progress shows.
@@ -312,9 +315,9 @@ export function BoardReview({
         <ReviewView saved={saved} />
       ) : (
         <Text fz="sm" c="dimmed">
-          Every call and card you chose is judged by what you knew at that moment, not by how it
-          turned out: what the auction showed, the cards seen, and the odds over the deals that fit
-          them.
+          {
+            "あなたが選んだコールとカードを、結果ではなくその時点で分かっていたこと（オークションで示されたこと、見えたカード、それに合うディールでの確率）から評価します。"
+          }
         </Text>
       )}
       {step && (
@@ -330,21 +333,21 @@ export function BoardReview({
       {!step &&
         (!reviewable ? (
           <Text fz="sm" c="dimmed">
-            Nothing to review: this board has no contract or no auction.
+            このボードにはコントラクトかオークションがないため、レビューできません。
           </Text>
         ) : !allowed ? (
           <Text fz="sm" c="dimmed">
-            Reviews are limited to admins for now.
+            レビューは今のところ管理者のみ使えます。
           </Text>
         ) : (
           <Group gap="sm">
             <Button size="xs" onClick={() => void run()}>
-              {saved ? "Review again" : "Review this board"}
+              {saved ? "もう一度レビュー" : "このボードをレビュー"}
             </Button>
             {saved && (
               <Checkbox
                 size="xs"
-                label="Read the auction again"
+                label="オークションも読み直す"
                 checked={again}
                 onChange={(e) => setAgain(e.currentTarget.checked)}
               />
