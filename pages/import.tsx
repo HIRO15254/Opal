@@ -12,6 +12,7 @@ import {
 import { IconFileZip, IconUpload } from "@tabler/icons-react";
 import { action, Link } from "@void/react";
 import { useState } from "react";
+import { ExportCard } from "../src/components/ExportCard";
 import { PageHeader } from "../src/components/ui";
 import type { ParsedTournament } from "../src/lib/pbn";
 import { parsePbn } from "../src/lib/pbn";
@@ -60,7 +61,7 @@ async function readFiles(files: Array<File>) {
   return { tournaments, files: texts.length, skipped };
 }
 
-export default function ImportPage({ tournamentCount }: Props) {
+export default function ImportPage({ tournamentCount, exportRows }: Props) {
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
 
   const pick = async (files: Array<File>) => {
@@ -189,6 +190,8 @@ export default function ImportPage({ tournamentCount }: Props) {
           </Stack>
         </Alert>
       )}
+
+      {exportRows.length > 0 && <ExportCard rows={exportRows} />}
     </Stack>
   );
 }

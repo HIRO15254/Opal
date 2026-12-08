@@ -1,5 +1,22 @@
-import { Badge, Box, Card, Group, SimpleGrid, Stack, Text, UnstyledButton } from "@mantine/core";
-import { IconAward, IconCards, IconCoin, IconGitMerge, IconScale } from "@tabler/icons-react";
+import {
+  ActionIcon,
+  Badge,
+  Box,
+  Card,
+  Group,
+  SimpleGrid,
+  Stack,
+  Text,
+  UnstyledButton,
+} from "@mantine/core";
+import {
+  IconAward,
+  IconCards,
+  IconCoin,
+  IconDownload,
+  IconGitMerge,
+  IconScale,
+} from "@tabler/icons-react";
 import { Link } from "@void/react";
 import type { ReactNode } from "react";
 import { routeUrl } from "void/routes";
@@ -56,7 +73,23 @@ export default function TournamentPage({ tournament: t, matches, boards }: Props
 
   return (
     <Stack gap="sm" p="md" pt={4} maw={720} mx="auto">
-      <PageHeader title={name} back="/tournaments" />
+      <PageHeader
+        title={name}
+        back="/tournaments"
+        right={
+          // A plain link: /api/export answers with the file as a download.
+          <ActionIcon
+            component="a"
+            href={`/api/export?id=${t.id}`}
+            variant="subtle"
+            color="gray"
+            size="lg"
+            aria-label="Download PBN"
+          >
+            <IconDownload size={20} />
+          </ActionIcon>
+        }
+      />
 
       <Card withBorder padding="md">
         <Stack gap="sm">

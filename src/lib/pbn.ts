@@ -1,5 +1,6 @@
-// PBN (Funbridge History Exporter 3.x) parser. Pure functions: runs in the browser and in tests.
+// PBN (Funbridge History Exporter 3.x) parser and writer. Pure functions: runs in the browser and in tests.
 // One file holds one tournament; boards are grouped by FunbridgeTournamentId.
+// writePbn writes the tags parsePbn reads, so an exported file imports back to the same data.
 
 import type { Seat } from "./bridge";
 import { nextSeat, parseAuction, sameSide } from "./bridge";
@@ -302,4 +303,112 @@ export function declarerFromAuction(text: string | null): Seat | null {
     }
   }
   return winner;
+}
+
+/** Seat and enum fields widened to string, so rows read from the database fit as they are. */
+type Widen<T> = {
+  [K in keyof T]: T[K] extends string ? string : T[K] extends string | null ? string | null : T[K];
+};
+
+export type PbnTournament = Widen<Omit<ParsedTournament, "matches" | "boards">> & {
+  matches: Array<ParsedMatch>;
+  boards: Array<Widen<ParsedBoard>>;
+};
+
+const PBN_HEADER = [
+  "% PBN 2.1",
+  "% EXPORT",
+  "%Content-type: text/x-pbn; charset=UTF-8",
+  "% Opal export",
+];
+
+/** `[Key "value"]`, or nothing when the value is null. */
+function tag(key: string, value: string | number | null): Array<string> {
+  return value === null ? [] : [`[${key} "${value}"]`];
+}
+
+/** Auction / Play: the first line is the tag's value, the rest follow it as free text. */
+function section(key: string, text: string | null): Array<string> {
+  if (text === null) {
+    return [];
+  }
+  const [first, ...rest] = text.split("\n");
+  return [`[${key} "${first}"]`, ...rest];
+}
+
+/** Write one tournament as a PBN file that parsePbn reads back to the same tournament. */
+export function writePbn(t: PbnTournament): string {
+  // Like the exporter, every board carries the tournament's tags.
+  // Knockout rounds: "round,matchId,status,boards,oppId,ourScore,theirScore,winnerId;…"
+  const rounds = t.matches.map((m) =>
+    [
+      m.round,
+      m.sourceMatchId,
+      m.status,
+      m.boards,
+      m.opponentId ?? "",
+      m.ourScore ?? "",
+      m.theirScore ?? "",
+      m.winnerId ?? "",
+    ].join(","),
+  );
+  const common = [
+    ...tag("Scoring", t.scoring === "RAW" ? null : t.scoring),
+    ...tag("FunbridgeAwarded", t.awarded),
+    ...tag("FunbridgeBoardCount", t.boardCount),
+    ...tag("FunbridgeCoefficient", t.coefficient),
+    ...tag("FunbridgeEndAt", t.endAt),
+    ...tag("FunbridgeHeroSeat", t.heroSeat),
+    ...tag("FunbridgeKind", t.kind),
+    ...tag("FunbridgeKnockoutRounds", rounds.length > 0 ? rounds.join(";") : null),
+    ...tag("FunbridgeLevel", t.level),
+    ...tag("FunbridgeOutcome", t.outcome),
+    ...tag("FunbridgeParticipantCount", t.participantCount),
+    ...tag("FunbridgePeriod", t.period),
+    ...tag("FunbridgePeriodEndAt", t.periodEndAt),
+    ...tag("FunbridgePeriodStartAt", t.periodStartAt),
+    ...tag("FunbridgePlayedAt", t.playedAt),
+    ...tag("FunbridgeRank", t.rank),
+    ...tag("FunbridgeRegion", t.region),
+    ...tag("FunbridgeTournamentFamily", t.family),
+    ...tag("FunbridgeTournamentId", t.sourceId),
+    ...tag("FunbridgeTournamentScore", t.score),
+  ];
+  const games = t.boards.map((b) =>
+    [
+      ...tag("Event", t.name),
+      ...tag("Site", "Funbridge"),
+      ...tag("Date", t.date.replaceAll("-", ".")),
+      ...tag("Board", b.boardNo),
+      ...tag("Dealer", b.dealer),
+      ...tag("Vulnerable", b.vulnerable),
+      ...tag("Deal", b.deal),
+      ...tag("Declarer", b.declarer),
+      ...tag("Contract", b.contract),
+      ...tag("Result", b.tricks),
+      ...common,
+      ...tag("FunbridgeBoardParticipantCount", b.participantCount),
+      ...tag("FunbridgeBoardRank", b.rank),
+      ...tag("FunbridgeBoardRawScore", b.rawScore),
+      ...tag("FunbridgeBoardScore", b.score),
+      ...tag("FunbridgeBoardStatus", b.status),
+      ...tag("FunbridgeContractGroups", b.contractGroups),
+      ...tag("FunbridgeImpDelta", b.impDelta),
+      ...tag("FunbridgeLead", b.lead),
+      ...tag("FunbridgeMatchBoardNumber", b.matchBoardNumber),
+      ...tag("FunbridgeOpponentContract", b.opponentContract),
+      ...tag("FunbridgeOpponentRawScore", b.opponentRawScore),
+      ...tag("FunbridgeOpponentTricks", b.opponentTricks),
+      ...tag("FunbridgeRoundNumber", b.roundNumber),
+      // Sections last: their free text runs until the next tag or blank line.
+      ...section("Auction", b.auction),
+      ...section("Play", b.play),
+    ].join("\n"),
+  );
+  return `${[PBN_HEADER.join("\n"), ...games].join("\n\n")}\n`;
+}
+
+/** File name for an exported tournament, unique per user: `2025-09-04_7119.pbn`. */
+export function pbnFileName(t: { date: string; sourceId: string }): string {
+  return `${t.date}_${t.sourceId.replaceAll(/[^\w.-]+/g, "_")}.pbn`;
 }

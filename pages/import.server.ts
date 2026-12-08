@@ -3,18 +3,36 @@ import { HTTPException } from "hono/http-exception";
 import type { InferProps } from "void";
 import { defineHandler, defineHead } from "void";
 import { requireAuth } from "void/auth";
-import { count, db, eq, max } from "void/db";
+import { asc, count, db, eq, max } from "void/db";
 import { importBodySchema, saveTournament, tournamentSchema } from "../src/lib/import";
 
 export type Props = InferProps<typeof loader>;
 
 export const loader = defineHandler(async (c) => {
   const user = requireAuth(c, { throwRedirect: "/login" });
-  const [row] = await db
-    .select({ n: count(), last: max(tournaments.importedAt) })
-    .from(tournaments)
-    .where(eq(tournaments.userId, user.id));
-  return { tournamentCount: row?.n ?? 0, lastImportedAt: row?.last ?? null };
+  const [[row], exportRows] = await Promise.all([
+    db
+      .select({ n: count(), last: max(tournaments.importedAt) })
+      .from(tournaments)
+      .where(eq(tournaments.userId, user.id)),
+    // For the export card's live count of matching tournaments.
+    db
+      .select({
+        date: tournaments.date,
+        family: tournaments.family,
+        kind: tournaments.kind,
+        scoring: tournaments.scoring,
+        allPlayed: tournaments.allPlayed,
+      })
+      .from(tournaments)
+      .where(eq(tournaments.userId, user.id))
+      .orderBy(asc(tournaments.date)),
+  ]);
+  return {
+    tournamentCount: row?.n ?? 0,
+    lastImportedAt: row?.last ?? null,
+    exportRows,
+  };
 });
 
 export const head = defineHead(() => ({ title: "Import" }));
