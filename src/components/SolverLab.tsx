@@ -56,7 +56,8 @@ interface Result {
   /** The card number of the decision. */
   n: number;
   odds: Odds;
-  ms: number;
+  /** Solving time; null for the odds the review was written from. */
+  ms: number | null;
 }
 
 type Solve = (
@@ -235,10 +236,13 @@ function Ledger({
 }) {
   const known = knownAt(claims, view);
   if (known.length === 0) {
+    const hidden = view.hidden.map((h) => h.seat).join(" and ");
     return (
       <Text fz="sm" c="dimmed">
-        Nothing but the cards seen: deals are drawn from those alone. The auction has not been read
-        yet: review the board first, or add what the bidding showed by hand.
+        {claims.some((c) => !c.manual && c.phase === "auction")
+          ? `Nothing the auction showed is about ${hidden}, the hands hidden here`
+          : "The auction showed nothing checkable"}
+        : deals are drawn from the cards seen alone. Add what the bidding showed by hand.
       </Text>
     );
   }
@@ -506,7 +510,8 @@ function OddsResult({
         )}
       </Card>
       <Text fz="xs" c="dimmed">
-        {odds.deals} deals in {(result.ms / 1000).toFixed(1)} s
+        {odds.deals} deals{" "}
+        {result.ms === null ? "from the review" : `in ${(result.ms / 1000).toFixed(1)} s`}
         {odds.loose > 0
           ? `; ${odds.loose} of them drawn from the cards seen alone, because the claims could not be met together`
           : ""}
@@ -718,13 +723,26 @@ function Decisions({
   );
 }
 
-function LabBody({ info, solve }: { info: Info; solve: Solve }) {
+function LabBody({
+  info,
+  initial,
+  solve,
+}: {
+  info: Info;
+  initial: Array<Odds> | null;
+  solve: Solve;
+}) {
   const [at, setAt] = useState(0);
   const [claims, setClaims] = useState<Array<LabClaim>>(() =>
     info.claims.map((c) => ({ ...c, on: true, manual: false })),
   );
   const [settings, setSettings] = useState(DEFAULTS);
-  const [results, setResults] = useState<Array<Result>>([]);
+  // The review's odds were solved with the defaults and every claim on, as the lab starts.
+  const [results, setResults] = useState<Array<Result>>(() =>
+    initial?.length === info.views.length
+      ? info.views.map((v, i) => ({ n: v.n, odds: initial[i], ms: null }))
+      : [],
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reveal, setReveal] = useState(false);
@@ -881,17 +899,20 @@ type State =
 /**
  * Tries the odds out on one board: at each decision of the user, what was known about the
  * hidden hands can be switched off, re-weighted or added to, and the odds computed again.
- * `read` is the saved reading of the auction, empty when the board has not been reviewed.
- * The solver runs in a Web Worker after hydration; the server renders "loading".
+ * `read` is the review's reading of the auction; `initial` the odds the review was written from,
+ * shown until a decision is computed again. The solver runs in a Web Worker after hydration;
+ * the server renders "loading".
  */
 export function SolverLab({
   board,
   hero,
   read,
+  initial,
 }: {
   board: ReviewBoard;
   hero: Seat;
   read: Array<ReadCard>;
+  initial: Array<Odds> | null;
 }) {
   const lab = useRef<Lab | null>(null);
   const [state, setState] = useState<State>({ status: "loading" });
@@ -948,6 +969,7 @@ export function SolverLab({
   return (
     <LabBody
       info={state.info}
+      initial={initial}
       solve={(info, deals, confidence) =>
         lab.current
           ? lab.current.odds(info, deals, confidence)

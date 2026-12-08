@@ -35,6 +35,15 @@ export const loader = defineHandler(async (c) => {
           updatedAt: saved.updatedAt,
         }
       : null,
+    // The solver lab below the review starts from the review's reading and odds; null until the
+    // auction has been read, odds null until a review has been written from it.
+    lab: saved
+      ? {
+          read: saved.reading,
+          odds: saved.review ? saved.odds : null,
+          updatedAt: saved.updatedAt,
+        }
+      : null,
   };
 });
 

@@ -3,7 +3,6 @@ import {
   IconAward,
   IconChevronDown,
   IconChevronUp,
-  IconFlask,
   IconGavel,
   IconNotes,
   IconPlayCard,
@@ -199,19 +198,8 @@ export default function BoardPage({ board: b, tournament: t, prevId, nextId }: P
             size="xs"
             leftSection={<IconNotes size={14} />}
           >
-            Review
+            Review &amp; solve
           </Button>
-          {tricks.length > 0 && (
-            <Button
-              component={Link}
-              href={routeUrl("/boards/[id]/lab", { params: { id: String(b.id) } })}
-              variant="default"
-              size="xs"
-              leftSection={<IconFlask size={14} />}
-            >
-              Solver lab
-            </Button>
-          )}
         </Group>
       )}
 

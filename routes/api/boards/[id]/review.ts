@@ -35,6 +35,12 @@ export const POST = defineHandler.withValidator({
       language: /^ja\b/i.test(c.req.header("accept-language") ?? "") ? "Japanese" : "English",
     }),
   );
-  await saveReview(user.id, owned.key, { review, claims, model: REVIEW_MODEL, costUsd });
+  await saveReview(user.id, owned.key, {
+    review,
+    claims,
+    odds: body.odds,
+    model: REVIEW_MODEL,
+    costUsd,
+  });
   return { saved: true };
 });

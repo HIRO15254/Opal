@@ -4,6 +4,7 @@ import { index, integer, real, sqliteTable, text, uniqueIndex } from "void/schem
 import type { DocSpec } from "../src/lib/genui/doc";
 import type { Source } from "../src/lib/genui/models";
 import type { Claim, ReadCard } from "../src/lib/review/info";
+import type { Odds } from "../src/lib/review/odds";
 import type { Review } from "../src/lib/review/prompt";
 
 // Tournament → match (knockout rounds; empty for other kinds) → board.
@@ -230,6 +231,9 @@ export const boardReviews = sqliteTable(
     reading: text("reading", { mode: "json" }).$type<Array<ReadCard>>().notNull(),
     review: text("review", { mode: "json" }).$type<Review>(), // null until the review is written
     claims: text("claims", { mode: "json" }).$type<Array<Claim>>(), // the ledger the review cites by id
+    // The odds of each decision the review was written from, in the order of the play. The review
+    // page's solver lab starts from them instead of solving again.
+    odds: text("odds", { mode: "json" }).$type<Array<Odds>>(),
     model: text("model").notNull(),
     costUsd: real("cost_usd").notNull(), // estimated cost of every call made for this board
     updatedAt: text("updated_at")

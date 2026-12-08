@@ -2,6 +2,7 @@
 import { boardReviews, boards, tournaments } from "@schema";
 import { and, db, eq, sql } from "void/db";
 import type { Claim, ReadCard, ReviewBoard } from "./info";
+import type { Odds } from "./odds";
 import type { Review } from "./prompt";
 
 export interface OwnedBoard {
@@ -78,6 +79,7 @@ export async function saveReading(
         reading: v.reading,
         review: null,
         claims: null,
+        odds: null,
         model: v.model,
         costUsd: added(v.costUsd),
         updatedAt: now,
@@ -85,17 +87,18 @@ export async function saveReading(
     });
 }
 
-/** Saves the review on the row its reading made. */
+/** Saves the review, with the odds it was written from, on the row its reading made. */
 export async function saveReview(
   userId: string,
   key: string,
-  v: { review: Review; claims: Array<Claim>; model: string; costUsd: number },
+  v: { review: Review; claims: Array<Claim>; odds: Array<Odds>; model: string; costUsd: number },
 ): Promise<void> {
   await db
     .update(boardReviews)
     .set({
       review: v.review,
       claims: v.claims,
+      odds: v.odds,
       model: v.model,
       costUsd: added(v.costUsd),
       updatedAt: now,
