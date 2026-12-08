@@ -1,6 +1,8 @@
 import { userTable } from "@auth-schema";
 import { sql } from "void/db";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "void/schema-d1";
+import type { DocSpec } from "../src/lib/genui/doc";
+import type { Source } from "../src/lib/genui/models";
 
 // Tournament → match (knockout rounds; empty for other kinds) → board.
 // Rows come from the Funbridge History Exporter's PBN. Re-importing a tournament replaces it.
@@ -119,3 +121,95 @@ export const apiTokens = sqliteTable(
     index("api_tokens_user_idx").on(t.userId),
   ],
 );
+
+// Generated UI: views and parts edited through chat with Claude.
+// A part is a reusable component referenced by name; part names are unique across all users.
+export const uiDocs = sqliteTable(
+  "ui_docs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    kind: text("kind").notNull(), // view | part
+    title: text("title").notNull(), // view title, or part name
+    description: text("description").notNull().default(""), // parts only
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    visibility: text("visibility").notNull().default("private"), // private | public
+    spec: text("spec", { mode: "json" }).$type<DocSpec>().notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (t) => [
+    uniqueIndex("ui_docs_part_name_idx")
+      .on(t.title)
+      .where(sql`kind = 'part'`),
+    index("ui_docs_owner_idx").on(t.ownerId, t.kind),
+    index("ui_docs_public_idx").on(t.kind, t.visibility),
+  ],
+);
+
+// Every saved spec, newest last. Restoring an old one saves it again as a new version.
+export const uiDocVersions = sqliteTable(
+  "ui_doc_versions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    docId: integer("doc_id")
+      .notNull()
+      .references(() => uiDocs.id, { onDelete: "cascade" }),
+    spec: text("spec", { mode: "json" }).$type<DocSpec>().notNull(),
+    note: text("note").notNull(), // the chat request, or 作成 / <日時> の版に戻す
+    model: text("model"),
+    costUsd: real("cost_usd"), // estimated cost of making this version, retries included
+    sources: text("sources", { mode: "json" }).$type<Array<Source>>(), // web pages Claude read
+    userId: text("user_id").references(() => userTable.id, { onDelete: "set null" }),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (t) => [index("ui_doc_versions_doc_idx").on(t.docId, t.id)],
+);
+
+// One row per Claude call (failed ones too), for the monthly budget and the usage table.
+export const genuiUsage = sqliteTable(
+  "genui_usage",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    docId: integer("doc_id").references(() => uiDocs.id, { onDelete: "set null" }),
+    model: text("model").notNull(),
+    effort: text("effort").notNull(),
+    inputTokens: integer("input_tokens").notNull(),
+    outputTokens: integer("output_tokens").notNull(),
+    cacheWriteTokens: integer("cache_write_tokens").notNull(),
+    cacheReadTokens: integer("cache_read_tokens").notNull(),
+    webSearches: integer("web_searches").notNull().default(0),
+    webFetches: integer("web_fetches").notNull().default(0),
+    costUsd: real("cost_usd").notNull(),
+    ok: integer("ok", { mode: "boolean" }).notNull(),
+    error: text("error"),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (t) => [
+    index("genui_usage_created_idx").on(t.createdAt),
+    index("genui_usage_user_idx").on(t.userId, t.id),
+  ],
+);
+
+// The user's "AI への指示", added to every prompt.
+export const genuiPreferences = sqliteTable("genui_preferences", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => userTable.id, { onDelete: "cascade" }),
+  instructions: text("instructions").notNull().default(""),
+  updatedAt: text("updated_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});

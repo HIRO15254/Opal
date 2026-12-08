@@ -10,17 +10,12 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import {
-  IconAward,
   IconCalendarEvent,
-  IconCards,
   IconCheck,
   IconChevronDown,
   IconCircleCheck,
   IconCircleDashed,
-  IconGitMerge,
   IconList,
-  IconScale,
-  IconX,
 } from "@tabler/icons-react";
 import type { LinkProps } from "@void/react";
 import { Link } from "@void/react";
@@ -28,18 +23,11 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { routeUrl } from "void/routes";
 import { Mono } from "../../src/components/bridge";
-import { BpBadge, BpLogo, StarCircle, TypeIcon } from "../../src/components/TournamentIcons";
+import { BpLogo, StarCircle, TypeIcon } from "../../src/components/TournamentIcons";
+import { TournamentCard } from "../../src/components/TournamentCard";
 import type { FilterDef, FilterOption } from "../../src/lib/filters";
 import { FILTERS, filterQuery } from "../../src/lib/filters";
-import {
-  dateText,
-  impColor,
-  rankText,
-  scoreColor,
-  scoreText,
-  toScoring,
-  tournamentName,
-} from "../../src/lib/format";
+import { dateText } from "../../src/lib/format";
 import type { Props } from "./index.server";
 
 type Row = Props["tournaments"][number];
@@ -198,72 +186,5 @@ function OptionRow({
         {selected && <IconCheck size={18} color="var(--mantine-primary-color-text)" />}
       </Box>
     </UnstyledButton>
-  );
-}
-
-function Meta({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  return (
-    <Group gap={4} wrap="nowrap" c="dimmed" fz="xs">
-      {icon}
-      <span>{children}</span>
-    </Group>
-  );
-}
-
-function TournamentCard({ t }: { t: Row }) {
-  const ko = t.kind === "KNOCKOUT" ? t.lastMatch : null;
-  let big: string;
-  let sub: ReactNode;
-  let color: string | undefined;
-  if (ko) {
-    big = ko.bye ? "Bye" : `${ko.ourScore ?? "–"}–${ko.theirScore ?? "–"}`;
-    color = ko.bye ? undefined : impColor((ko.ourScore ?? 0) - (ko.theirScore ?? 0), 30);
-    sub = (
-      <Meta icon={ko.won ? <IconCheck size={12} /> : <IconX size={12} />}>
-        {ko.won ? "Won" : ko.won === false ? "Lost" : "In play"}
-      </Meta>
-    );
-  } else {
-    big = scoreText(toScoring(t.scoring), t.score);
-    color = scoreColor(toScoring(t.scoring), t.score, t.boardCount);
-    sub = t.rank ? (
-      <Meta icon={<IconAward size={12} />}>{rankText(t.rank, t.participantCount)}</Meta>
-    ) : null;
-  }
-  return (
-    <Card
-      component={Link}
-      href={routeUrl("/tournaments/[id]", { params: { id: String(t.id) } })}
-      withBorder
-      padding="sm"
-      h={68}
-      style={{ justifyContent: "center" }}
-    >
-      <Group wrap="nowrap" gap="sm">
-        <Stack gap={4} flex={1} miw={0}>
-          <Group gap={6} wrap="nowrap">
-            <TypeIcon family={t.family} kind={t.kind} />
-            <Text fw={600} truncate>
-              {tournamentName(t)}
-            </Text>
-            <BpBadge coefficient={t.coefficient} />
-          </Group>
-          <Group gap={10} wrap="nowrap">
-            {ko ? (
-              <Meta icon={<IconGitMerge size={12} />}>Round {ko.round}</Meta>
-            ) : (
-              <Meta icon={<IconCards size={12} />}>{t.boardCount} boards</Meta>
-            )}
-            <Meta icon={<IconScale size={12} />}>{t.scoring === "RAW" ? "Points" : t.scoring}</Meta>
-          </Group>
-        </Stack>
-        <Stack gap={2} align="flex-end" style={{ flexShrink: 0 }}>
-          <Mono fz={17} fw={600} c={color}>
-            {big}
-          </Mono>
-          {sub}
-        </Stack>
-      </Group>
-    </Card>
   );
 }
