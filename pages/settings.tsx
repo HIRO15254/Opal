@@ -6,10 +6,18 @@ import { ApiTokens } from "../src/components/ApiTokens";
 import { ColorSchemeToggle } from "../src/components/ColorSchemeToggle";
 import { AiInstructionsCard } from "../src/components/genui/AiInstructionsCard";
 import { UsageCard } from "../src/components/genui/UsageCard";
+import { SignInMethods } from "../src/components/SignInMethods";
 import { PageHeader } from "../src/components/ui";
 import type { Props } from "./settings.server";
 
-export default function SettingsPage({ user, tokens, aiInstructions, genuiUsage }: Props) {
+export default function SettingsPage({
+  user,
+  signInMethods,
+  linkError,
+  tokens,
+  aiInstructions,
+  genuiUsage,
+}: Props) {
   const router = useRouter();
   return (
     <Stack gap="sm" p="md" pt={4} maw={720} mx="auto">
@@ -22,6 +30,7 @@ export default function SettingsPage({ user, tokens, aiInstructions, genuiUsage 
           </Text>
         </Stack>
       </Card>
+      <SignInMethods methods={signInMethods} linkError={linkError} />
       <Card withBorder padding="md">
         <Group justify="space-between">
           <Text>Light / dark</Text>

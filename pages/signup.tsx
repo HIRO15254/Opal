@@ -5,9 +5,8 @@ import { auth } from "void/client";
 import { AuthCard } from "../src/components/AuthCard";
 import { GoogleSignInButton } from "../src/components/GoogleSignInButton";
 import { SubmitButton } from "../src/components/SubmitButton";
+import { MIN_PASSWORD_LENGTH } from "../src/lib/auth-messages";
 import { formString } from "../src/lib/form-data";
-
-const MIN_PASSWORD_LENGTH = 8;
 
 type State = { error: string | null; name: string; email: string };
 
