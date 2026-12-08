@@ -93,6 +93,25 @@ describe("analysePlay", () => {
     // Trick 2: North returns a diamond, South holds AJ7 after leading the 8.
     expect(cards[6]).toMatchObject({ seat: "S", card: "DA", legal: ["DA", "DJ", "D7"] });
   });
+
+  it("covers the forced last trick of a board played to the end", () => {
+    // 4H by South, all 13 tricks played: the solver's trace stops after trick 12.
+    const full = analysePlay(solver, {
+      deal: "E:J64.J64.A752.AJ5 K2.AKT2.KQ83.987 T8753.Q7.J.QT632 AQ9.9853.T964.K4",
+      trump: "H",
+      declarer: "S",
+      tricks: parsePlay(
+        "W\nDJ D4 DA D3\nH7 D6 D2 DK\nS3 SA S4 S2\nHQ H3 H4 HA\nC2 H5 H6 HK\nS5 H8 HJ HT\nS7 S9 S6 SK\nC3 CK CA C7\nS8 DT D7 D8\nST SQ SJ C8\nC6 D9 D5 DQ\nCT C4 C5 C9\nCQ H9 CJ H2",
+        "H",
+      ),
+    });
+    expect(full).toHaveLength(52);
+    // The review endpoint rejects a card without a trick count (it was undefined / NaN).
+    expect(full.every((c) => [c.before, c.after, c.cost].every(Number.isFinite))).toBe(true);
+    expect(full.slice(48).map((c) => [c.before, c.after, c.cost])).toEqual(
+      Array.from({ length: 4 }, () => [8, 8, 0]),
+    );
+  });
 });
 
 describe("lead agreements", () => {

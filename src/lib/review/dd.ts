@@ -54,6 +54,7 @@ export function analysePlay(
     }
     return row;
   });
+  const played = rows.flatMap((r) => r.map((p) => p.card.suit + p.card.rank));
   const trump = a.trump === "NT" ? 4 : SUITS.indexOf(a.trump);
   const trace = solver.AnalysePlayPBN(
     {
@@ -63,8 +64,12 @@ export function analysePlay(
       currentTrickRank: [0, 0, 0],
       remainCards: a.deal,
     },
-    { cards: rows.flatMap((r) => r.map((p) => p.card.suit + p.card.rank)).join("") },
+    { cards: played.join("") },
   ).tricks;
+  // The solver stops after trick 12: the last trick is forced, so the count holds to the end.
+  if (played.length > 48) {
+    trace.push(...Array.from({ length: played.length + 1 - trace.length }, () => trace[48]));
+  }
 
   const out: Array<DdCard> = [];
   let declarerWon = 0;
