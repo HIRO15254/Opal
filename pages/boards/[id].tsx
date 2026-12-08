@@ -5,6 +5,7 @@ import {
   IconChevronUp,
   IconFlask,
   IconGavel,
+  IconNotes,
   IconPlayCard,
   IconStack2,
   IconTable,
@@ -189,6 +190,31 @@ export default function BoardPage({ board: b, tournament: t, prevId, nextId }: P
         )}
       </Card>
 
+      {auction && contract && (
+        <Group gap="xs">
+          <Button
+            component={Link}
+            href={routeUrl("/boards/[id]/review", { params: { id: String(b.id) } })}
+            variant="default"
+            size="xs"
+            leftSection={<IconNotes size={14} />}
+          >
+            Review
+          </Button>
+          {tricks.length > 0 && (
+            <Button
+              component={Link}
+              href={routeUrl("/boards/[id]/lab", { params: { id: String(b.id) } })}
+              variant="default"
+              size="xs"
+              leftSection={<IconFlask size={14} />}
+            >
+              Solver lab
+            </Button>
+          )}
+        </Group>
+      )}
+
       <Tabs defaultValue={defaultTab} variant="pills" radius="md" keepMounted={false}>
         <Tabs.List
           grow
@@ -238,16 +264,6 @@ export default function BoardPage({ board: b, tournament: t, prevId, nextId }: P
               during the trick
               {dds.status === "loading" ? " (computing…)" : ""}.
             </Text>
-            <Button
-              component={Link}
-              href={routeUrl("/boards/[id]/lab", { params: { id: String(b.id) } })}
-              variant="default"
-              size="xs"
-              leftSection={<IconFlask size={14} />}
-              style={{ alignSelf: "flex-start" }}
-            >
-              Solver lab
-            </Button>
           </Stack>
         </Tabs.Panel>
 

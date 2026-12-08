@@ -7,7 +7,7 @@ import {
 } from "@tabler/icons-react";
 import type { CSSProperties, ReactNode } from "react";
 import type { Call, Strain, Suit } from "../lib/bridge";
-import { parseContract } from "../lib/bridge";
+import { isSuit, parseContract } from "../lib/bridge";
 
 // Standard four-colour deck: spades in text colour, hearts red, diamonds blue, clubs green.
 export const SUIT_COLOR: Record<Suit, string> = {
@@ -168,6 +168,42 @@ export function CardText({
     >
       <SuitIcon suit={suit} size={12} />
       {rank}
+    </Box>
+  );
+}
+
+/** A card written as suit and rank, such as "HQ". */
+export function PlayingCard({ card }: { card: string }) {
+  const suit = card[0];
+  return isSuit(suit) ? <CardText suit={suit} rank={card.slice(1)} /> : <span>{card}</span>;
+}
+
+export function CardList({ cards }: { cards: Array<string> }) {
+  return (
+    <Box component="span" style={{ display: "inline-flex", flexWrap: "wrap", gap: 6 }}>
+      {cards.map((c) => (
+        <PlayingCard key={c} card={c} />
+      ))}
+    </Box>
+  );
+}
+
+/** A call written as text, such as "1NT", "2H", "X" or "Pass". */
+export function CallText({ text }: { text: string }) {
+  const strain = text.slice(1);
+  return (
+    <Box
+      component="span"
+      style={{ display: "inline-flex", alignItems: "center", gap: 1, fontFamily: MONO }}
+    >
+      {isSuit(strain) ? (
+        <>
+          {text[0]}
+          <SuitIcon suit={strain} size={12} />
+        </>
+      ) : (
+        text
+      )}
     </Box>
   );
 }

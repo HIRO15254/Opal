@@ -19,15 +19,24 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import type { Seat, Suit } from "../lib/bridge";
 import { isSuit, SEATS, SUITS, toSeatOrNull } from "../lib/bridge";
-import type { Certainty, Claim, Info, ReviewBoard, Shows, View } from "../lib/review/info";
+import type {
+  Certainty,
+  Claim,
+  Info,
+  ReadCard,
+  ReviewBoard,
+  Shows,
+  View,
+} from "../lib/review/info";
 import { CONFIDENCE, describe } from "../lib/review/info";
 import type { Lab } from "../lib/review/lab";
 import { startLab } from "../lib/review/lab";
 import { ORDER } from "../lib/review/leads";
-import type { Odds, Verdict } from "../lib/review/odds";
+import type { Odds } from "../lib/review/odds";
 import { BANDS, judge, levelOf } from "../lib/review/odds";
-import { CardText, Mono, SuitIcon } from "./bridge";
+import { CardList, Mono, PlayingCard, SuitIcon } from "./bridge";
 import { Section } from "./ui";
+import { VERDICT_COLOR, VerdictBadge } from "./verdict";
 
 /** A claim of the ledger as the lab holds it: switched on or off, from the board or by hand. */
 interface LabClaim extends Claim {
@@ -69,12 +78,6 @@ const DEFAULTS: Settings = {
 const SYMBOL: Record<Suit, string> = { S: "♠", H: "♥", D: "♦", C: "♣" };
 const DECK = SUITS.flatMap((u) => ORDER.split("").map((r) => u + r));
 const LEVELS = ["fine", "questionable", "mistake"] as const;
-const VERDICT_COLOR: Record<Verdict, string> = {
-  good: "green",
-  fine: "green",
-  questionable: "yellow",
-  mistake: "red",
-};
 const CERTAINTIES = [
   { value: "agreed", label: "agreed" },
   { value: "inferred", label: "inferred" },
@@ -117,21 +120,6 @@ const knownAt = (claims: Array<LabClaim>, view: View) =>
 /** A range typed as two fields; null when both are empty. */
 function toRange([lo, hi]: [Field, Field], max: number): [number, number] | null {
   return lo === "" && hi === "" ? null : [lo === "" ? 0 : Number(lo), hi === "" ? max : Number(hi)];
-}
-
-function PlayingCard({ card }: { card: string }) {
-  const suit = card[0];
-  return isSuit(suit) ? <CardText suit={suit} rank={card.slice(1)} /> : <span>{card}</span>;
-}
-
-function CardList({ cards }: { cards: Array<string> }) {
-  return (
-    <Box component="span" style={{ display: "inline-flex", flexWrap: "wrap", gap: 6 }}>
-      {cards.map((c) => (
-        <PlayingCard key={c} card={c} />
-      ))}
-    </Box>
-  );
 }
 
 function SeatBox({ info, view, seat }: { info: Info; view: View; seat: Seat }) {
@@ -249,8 +237,8 @@ function Ledger({
   if (known.length === 0) {
     return (
       <Text fz="sm" c="dimmed">
-        Nothing but the cards seen: deals are drawn from those alone. The auction is not read here
-        yet, so what the bidding showed has to be added by hand.
+        Nothing but the cards seen: deals are drawn from those alone. The auction has not been read
+        yet: review the board first, or add what the bidding showed by hand.
       </Text>
     );
   }
@@ -502,9 +490,7 @@ function OddsResult({
       <Card withBorder padding="sm">
         <Group gap="xs">
           <PlayingCard card={played.card} />
-          <Badge color={VERDICT_COLOR[judged.verdict]} variant="light">
-            {judged.verdict}
-          </Badge>
+          <VerdictBadge verdict={judged.verdict} />
           <Text fz="sm">
             gives up {judged.loss.toFixed(2)} expected tricks ({judged.sure.toFixed(2)} clear of
             sampling error)
@@ -895,9 +881,18 @@ type State =
 /**
  * Tries the odds out on one board: at each decision of the user, what was known about the
  * hidden hands can be switched off, re-weighted or added to, and the odds computed again.
+ * `read` is the saved reading of the auction, empty when the board has not been reviewed.
  * The solver runs in a Web Worker after hydration; the server renders "loading".
  */
-export function SolverLab({ board, hero }: { board: ReviewBoard; hero: Seat }) {
+export function SolverLab({
+  board,
+  hero,
+  read,
+}: {
+  board: ReviewBoard;
+  hero: Seat;
+  read: Array<ReadCard>;
+}) {
   const lab = useRef<Lab | null>(null);
   const [state, setState] = useState<State>({ status: "loading" });
 
@@ -905,7 +900,7 @@ export function SolverLab({ board, hero }: { board: ReviewBoard; hero: Seat }) {
     const started = startLab();
     lab.current = started;
     let live = true;
-    void started.open(board, hero).then(
+    void started.open(board, hero, read).then(
       (info) => {
         if (live) {
           setState({ status: "ready", info });
@@ -922,7 +917,7 @@ export function SolverLab({ board, hero }: { board: ReviewBoard; hero: Seat }) {
       started.close();
       lab.current = null;
     };
-  }, [board, hero]);
+  }, [board, hero, read]);
 
   if (state.status === "loading") {
     return (
@@ -945,8 +940,8 @@ export function SolverLab({ board, hero }: { board: ReviewBoard; hero: Seat }) {
     return (
       <Text fz="sm" c="dimmed">
         {state.info
-          ? "You had no card to choose in this play."
-          : "This board has no contract or no recorded play."}
+          ? "No recorded play, or no card of yours to choose in it."
+          : "This board has no contract or no auction."}
       </Text>
     );
   }

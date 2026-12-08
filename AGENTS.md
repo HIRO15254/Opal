@@ -42,7 +42,9 @@
 - `pages/`: 画面。`*.tsx` がコンポーネント、同名の `*.server.ts` が loader / action / head
 - `routes/api/`: API（Hono）。`health.ts` は疎通確認用。`import.ts` は Funbridge History Exporter（Chrome 拡張）が
   PBN を1ファイルずつ送る口で、設定画面で発行した API トークン（`Authorization: Bearer opal_…`）で認証する。
-  `tokens.ts` はそのトークンの発行（ログイン中のユーザー用）
+  `tokens.ts` はそのトークンの発行（ログイン中のユーザー用）。`boards/[id]/reading.ts` と `boards/[id]/review.ts` は
+  ボードのレビュー画面（`/boards/[id]/review`）が順に呼ぶ口で、Claude がオークションを読み、ブラウザで計算した
+  ダブルダミーの結果を受け取ってレビューを書く（管理者のみ、genui と同じ月額予算）
 - `middleware/`: 全リクエストに番号順で適用（配色スクリプト、ログインユーザーの共有）
 - `db/schema.ts`: アプリのテーブル。認証テーブルは `@auth-schema` から参照（`.void/` に自動生成）
 - `db/migrations/`: 生成した SQL。デプロイ時に順に適用される

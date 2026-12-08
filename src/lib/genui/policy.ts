@@ -26,6 +26,11 @@ export function canUseWeb(user: AuthUser): boolean {
   return isAdmin(user);
 }
 
+/** May have Claude review a board. Admins only for now: it spends the same monthly budget. */
+export function canReview(user: AuthUser): boolean {
+  return isAdmin(user);
+}
+
 export function viewerOf(user: AuthUser): Viewer {
   return { id: user.id, admin: isAdmin(user), generate: canGenerate(user), web: canUseWeb(user) };
 }

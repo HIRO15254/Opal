@@ -1,15 +1,18 @@
-// The page's side of the solver lab worker. One worker serves a board for as long as its page
-// is open, so the solver loads once. Browser only: start it from an effect.
+// The page's side of the review worker. One worker serves a board for as long as it is needed,
+// so the solver loads once. Browser only: start it from an effect or a handler.
 import type { Seat } from "../bridge";
-import type { Certainty, Info, ReviewBoard } from "./info";
+import type { Certainty, Info, ReadCard, ReviewBoard } from "./info";
 import type { LabRequest, LabResponse } from "./lab.worker";
 import type { Odds } from "./odds";
 
 type Done = Extract<LabResponse, { ok: true }>;
 
 export interface Lab {
-  /** The board as the user saw it; null when it has no contract or no recorded play. */
-  open(board: ReviewBoard, hero: Seat): Promise<Info | null>;
+  /**
+   * The board as the user saw it, with the claims `read` makes about its auction; null when it
+   * has no contract or no auction.
+   */
+  open(board: ReviewBoard, hero: Seat, read: Array<ReadCard>): Promise<Info | null>;
   /** The odds of the only view of `info`, from the claims of `info`. */
   odds(
     info: Info,
@@ -44,7 +47,7 @@ export function startLab(): Lab {
       worker.postMessage(request);
     });
   return {
-    async open(b, hero) {
+    async open(b, hero, read) {
       // Only the columns the review reads: a `boards` row carries much more.
       const board = {
         boardNo: b.boardNo,
@@ -55,7 +58,7 @@ export function startLab(): Lab {
         auction: b.auction,
         play: b.play,
       };
-      const r = await call({ id: ++seq, op: "open", board, hero });
+      const r = await call({ id: ++seq, op: "open", board, hero, read });
       return r.op === "open" ? r.info : null;
     },
     async odds(info, deals, confidence) {

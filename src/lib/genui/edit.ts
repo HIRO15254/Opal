@@ -130,6 +130,16 @@ export async function dependentIssues(change: {
 
 const MAX_ATTEMPTS = 2;
 
+/** Throws when this month's budget, shared by every Claude call of the app, is spent. */
+export async function assertBudget(): Promise<void> {
+  const spent = await monthCostUsd();
+  if (spent >= MONTHLY_BUDGET_USD) {
+    throw new EditError(
+      `今月の上限 ${usdText(MONTHLY_BUDGET_USD)} に達しました（使用額 ${usdText(spent)}）`,
+    );
+  }
+}
+
 /** Asks Claude for patches, validates them and retries once. Throws EditError; saves nothing. */
 export async function generateDoc(a: {
   doc: StoredDoc;
@@ -142,12 +152,7 @@ export async function generateDoc(a: {
   all: Map<string, PartDef>;
   extraCheck?: (spec: DocSpec) => Promise<Array<string>>;
 }): Promise<{ spec: DocSpec; costUsd: number; sources: Array<Source> }> {
-  const spent = await monthCostUsd();
-  if (spent >= MONTHLY_BUDGET_USD) {
-    throw new EditError(
-      `今月の上限 ${usdText(MONTHLY_BUDGET_USD)} に達しました（使用額 ${usdText(spent)}）`,
-    );
-  }
+  await assertBudget();
   const { doc } = a;
   const self = doc.kind === "part" ? doc.title : undefined;
   const parts = [...partsFor(doc.ownerId, a.all).values()].filter(

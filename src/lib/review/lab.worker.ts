@@ -1,16 +1,16 @@
-// The solver lab's Web Worker: the double dummy facts of a board, and the odds of one decision
-// from the claims the page sends. Browser only.
+// The review's Web Worker: the double dummy facts of a board, and the odds of one decision from
+// the claims the page sends. Used by the board review and the solver lab. Browser only.
 import { Dds, loadDds } from "bridge-dds";
 import type { Seat } from "../bridge";
 import { parseContract, parsePlay, toSeatOrNull } from "../bridge";
 import { analysePlay } from "./dd";
-import type { Certainty, Info, ReviewBoard } from "./info";
+import type { Certainty, Info, ReadCard, ReviewBoard } from "./info";
 import { buildInfo } from "./info";
 import type { Odds } from "./odds";
 import { analyseOdds } from "./odds";
 
 export type LabRequest =
-  | { id: number; op: "open"; board: ReviewBoard; hero: Seat }
+  | { id: number; op: "open"; board: ReviewBoard; hero: Seat; read: Array<ReadCard> }
   | {
       id: number;
       op: "odds";
@@ -21,7 +21,7 @@ export type LabRequest =
     };
 
 export type LabResponse =
-  /** `info` is null when the board has no contract or no recorded play. */
+  /** `info` is null when the board has no contract or no auction. */
   | { id: number; ok: true; op: "open"; info: Info | null }
   | { id: number; ok: true; op: "odds"; odds: Odds; ms: number }
   | { id: number; ok: false; error: string };
@@ -33,23 +33,20 @@ async function answer(req: LabRequest): Promise<LabResponse> {
   try {
     const dds = await getDds();
     if (req.op === "open") {
-      const contract = parseContract(req.board.contract);
-      const declarer = toSeatOrNull(req.board.declarer);
-      const tricks = contract ? parsePlay(req.board.play, contract.strain) : [];
-      const info =
-        contract && declarer && tricks.length > 0
-          ? buildInfo({
-              board: req.board,
-              hero: req.hero,
-              cards: analysePlay(dds, {
-                deal: req.board.deal,
-                trump: contract.strain,
-                declarer,
-                tricks,
-              }),
-              read: [],
+      const { board } = req;
+      const contract = parseContract(board.contract);
+      const declarer = toSeatOrNull(board.declarer);
+      // Without a recorded play there are no cards: the board has its auction only.
+      const cards =
+        contract && declarer
+          ? analysePlay(dds, {
+              deal: board.deal,
+              trump: contract.strain,
+              declarer,
+              tricks: parsePlay(board.play, contract.strain),
             })
-          : null;
+          : [];
+      const info = buildInfo({ board, hero: req.hero, cards, read: req.read });
       return { id: req.id, ok: true, op: "open", info };
     }
     const start = performance.now();

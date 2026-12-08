@@ -3,6 +3,8 @@ import { sql } from "void/db";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "void/schema-d1";
 import type { DocSpec } from "../src/lib/genui/doc";
 import type { Source } from "../src/lib/genui/models";
+import type { Claim, ReadCard } from "../src/lib/review/info";
+import type { Review } from "../src/lib/review/prompt";
 
 // Tournament → match (knockout rounds; empty for other kinds) → board.
 // Rows come from the Funbridge History Exporter's PBN. Re-importing a tournament replaces it.
@@ -213,3 +215,26 @@ export const genuiPreferences = sqliteTable("genui_preferences", {
     .notNull()
     .default(sql`(datetime('now'))`),
 });
+
+// Claude's review of a board as the user played it. Keyed by what was played, not by the board's
+// row: re-importing a tournament replaces its rows, and the review still fits the same play.
+export const boardReviews = sqliteTable(
+  "board_reviews",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    boardKey: text("board_key").notNull(), // SHA-256 of the deal, the auction, the play and the user's seat
+    // What each call shows, as Claude read it. Kept, so that reviewing again starts from the same claims.
+    reading: text("reading", { mode: "json" }).$type<Array<ReadCard>>().notNull(),
+    review: text("review", { mode: "json" }).$type<Review>(), // null until the review is written
+    claims: text("claims", { mode: "json" }).$type<Array<Claim>>(), // the ledger the review cites by id
+    model: text("model").notNull(),
+    costUsd: real("cost_usd").notNull(), // estimated cost of every call made for this board
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (t) => [uniqueIndex("board_reviews_user_key_idx").on(t.userId, t.boardKey)],
+);
