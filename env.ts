@@ -10,4 +10,8 @@ export default defineEnv({
   // Google ログイン（void.config.ts の auth.providers の "google"）
   AUTH_GOOGLE_CLIENT_ID: string().optional(),
   AUTH_GOOGLE_CLIENT_SECRET: string().optional(),
+  // Claude Console の API キー。生成UIの編集に使う
+  ANTHROPIC_API_KEY: string().optional(),
+  // 管理者のメールアドレス（カンマ区切り）。登録済みのアドレスだけを書く
+  ADMIN_EMAILS: string().optional(),
 });

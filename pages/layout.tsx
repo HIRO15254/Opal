@@ -1,4 +1,5 @@
 import "@mantine/core/styles.css";
+import "@mantine/charts/styles.css";
 import "../src/styles.css";
 import {
   AppShell,
@@ -10,13 +11,15 @@ import {
   Text,
   UnstyledButton,
 } from "@mantine/core";
-import { IconCards, IconSettings, IconUpload } from "@tabler/icons-react";
+import { IconCards, IconLayoutDashboard, IconSettings, IconUpload } from "@tabler/icons-react";
 import { Link, useRouter, useShared } from "@void/react";
 import type { ReactNode } from "react";
+import { routeUrl } from "void/routes";
 import { theme } from "../src/theme";
 
 const TABS = [
   { href: "/tournaments", also: "/boards", label: "Boards", Icon: IconCards },
+  { href: "/views", also: "/parts", label: "Views", Icon: IconLayoutDashboard },
   { href: "/import", label: "Import", Icon: IconUpload },
   { href: "/settings", label: "Settings", Icon: IconSettings },
 ] as const;
@@ -29,7 +32,7 @@ function useActive(tab: Tab) {
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  const { auth } = useShared();
+  const { auth, views } = useShared();
   const signedIn = Boolean(auth.user);
 
   return (
@@ -51,6 +54,18 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 <SideLink key={t.href} tab={t} />
               ))}
             </Stack>
+            {views.length > 0 && (
+              <>
+                <Text fz="xs" fw={600} c="dimmed" px="sm" mt="md" mb={4}>
+                  Views
+                </Text>
+                <Stack gap={2}>
+                  {views.map((v) => (
+                    <ViewLink key={v.id} id={v.id} title={v.title} />
+                  ))}
+                </Stack>
+              </>
+            )}
           </AppShell.Navbar>
         )}
         <AppShell.Main>
@@ -94,6 +109,20 @@ function SideLink({ tab }: { tab: Tab }) {
       href={tab.href}
       label={tab.label}
       leftSection={<tab.Icon size={18} />}
+      active={active}
+      style={{ borderRadius: 8 }}
+    />
+  );
+}
+
+function ViewLink({ id, title }: { id: number; title: string }) {
+  const href = routeUrl("/views/[id]", { params: { id: String(id) } });
+  const active = useRouter().path === href;
+  return (
+    <NavLink
+      component={Link}
+      href={href}
+      label={title}
       active={active}
       style={{ borderRadius: 8 }}
     />

@@ -18,6 +18,9 @@
     "postinstall": "void prepare"
   },
   "dependencies": {
+    "@json-render/core": "0.23.2",
+    "@json-render/react": "0.23.2",
+    "@mantine/charts": "10.0.0-alpha.0",
     "@mantine/core": "10.0.0-alpha.0",
     "@mantine/hooks": "10.0.0-alpha.0",
     "@tabler/icons-react": "^3.55.0",
@@ -25,6 +28,8 @@
     "hono": "^4.11.9",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
+    "react-is": "^19.3.1",
+    "recharts": "^3.11.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
