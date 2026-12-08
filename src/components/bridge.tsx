@@ -1,7 +1,7 @@
 import { Box, Group, Text } from "@mantine/core";
 import {
   IconClubsFilled,
-  IconDiamondFilled,
+  IconDiamondsFilled,
   IconHeartFilled,
   IconSpadeFilled,
 } from "@tabler/icons-react";
@@ -20,7 +20,7 @@ export const SUIT_COLOR: Record<Suit, string> = {
 const SUIT_ICON = {
   S: IconSpadeFilled,
   H: IconHeartFilled,
-  D: IconDiamondFilled,
+  D: IconDiamondsFilled,
   C: IconClubsFilled,
 };
 

@@ -76,7 +76,8 @@ const DEFAULTS: Settings = {
   fine: BANDS.fine,
   mistake: BANDS.mistake,
 };
-const SYMBOL: Record<Suit, string> = { S: "♠", H: "♥", D: "♦", C: "♣" };
+// U+FE0E asks for the text glyph; without it Windows draws ♦ and ♥ as emoji. <option> holds text only, so SuitIcon can't be used here.
+const SYMBOL: Record<Suit, string> = { S: "♠\uFE0E", H: "♥\uFE0E", D: "♦\uFE0E", C: "♣\uFE0E" };
 const DECK = SUITS.flatMap((u) => ORDER.split("").map((r) => u + r));
 const LEVELS = ["fine", "questionable", "mistake"] as const;
 const CERTAINTIES = [
