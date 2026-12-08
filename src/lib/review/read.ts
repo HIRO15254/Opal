@@ -24,7 +24,8 @@ RULES
 - Write down what a call denies. Go through this list for every call: each suit the player could have bid at that level or lower and did not; a raise of partner's suit that was available; a rebid of the player's own suit; a notrump bid; a stronger and a weaker action. Each one the system card would have required with some hand excludes that hand.
 - Put the agreed part and the inferred part of one call in two cards.
 - Ranges are in HCP. Where the system card counts points with distribution, lower the minimum by one.
-- Leave a call out when it shows nothing checkable, as most passes over an opponent's bid do. A call whose meaning the system card does not cover and you cannot infer is left out too.
+- A pass is a call: write what it denies, like any other. A pass before anyone has opened denies an opening bid and a preempt: an HCP maximum below the opening minimum, and no suit long enough to preempt. A pass over an opponent's opening or overcall denies each action the system card would have required: an overcall, a takeout double, a 1NT overcall. A pass of partner's forcing or invitational bid denies the values to go on. Most of these are "inferred".
+- Every card shows something: never write a card whose "shows" is empty. Leave a call out only when it shows nothing checkable, such as a pass forced by the auction, or when its meaning is not covered by the system card and you cannot infer it.
 - note: the rule in a few words, e.g. "1NT rebid: minimum balanced, no four-card major to show".`;
 
 export function buildReadSystem(a: { card: string; rules: string }): Array<SystemBlock> {
