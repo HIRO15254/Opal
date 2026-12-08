@@ -4,9 +4,8 @@ import { auth } from "void/client";
 import { ActionButton } from "../src/components/ActionButton";
 import { ApiTokens } from "../src/components/ApiTokens";
 import { ColorSchemeToggle } from "../src/components/ColorSchemeToggle";
-import { AiInstructionsCard } from "../src/components/genui/AiInstructionsCard";
-import { UsageCard } from "../src/components/genui/UsageCard";
 import { SignInMethods } from "../src/components/SignInMethods";
+import { UsageCard } from "../src/components/UsageCard";
 import { PageHeader } from "../src/components/ui";
 import type { Props } from "./settings.server";
 
@@ -15,8 +14,7 @@ export default function SettingsPage({
   signInMethods,
   linkError,
   tokens,
-  aiInstructions,
-  genuiUsage,
+  claudeUsage,
 }: Props) {
   const router = useRouter();
   return (
@@ -38,8 +36,7 @@ export default function SettingsPage({
         </Group>
       </Card>
       <ApiTokens tokens={tokens} />
-      {aiInstructions !== null && <AiInstructionsCard instructions={aiInstructions} />}
-      {genuiUsage && <UsageCard rows={genuiUsage} />}
+      {claudeUsage && <UsageCard rows={claudeUsage} />}
       <Group>
         <ActionButton
           variant="default"

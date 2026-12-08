@@ -1,9 +1,7 @@
-// Claude models, prices and limits for the generated UI editor. No DB imports: pages read this too.
+// Claude models, prices and the monthly budget. No DB imports: pages read this too.
 
-export const MODEL_IDS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"] as const;
-export type ModelId = (typeof MODEL_IDS)[number];
-
-// USD / 1M tokens (Claude API prices for prompts up to 100k tokens).
+// USD / 1M tokens (Claude API prices for prompts up to 100k tokens). Every model the usage table
+// may name is listed, so that its label shows in Settings.
 export const MODELS = [
   {
     id: "claude-haiku-5-5",
@@ -21,35 +19,22 @@ export const MODELS = [
     price: { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 },
   },
 ] as const satisfies ReadonlyArray<{
-  id: ModelId;
+  id: string;
   label: string;
   price: { input: number; cacheWrite: number; cacheRead: number; output: number };
 }>;
-export const EFFORTS = ["low", "medium", "high"] as const;
-export type Effort = (typeof EFFORTS)[number];
+export type ModelId = (typeof MODELS)[number]["id"];
+export type Effort = "low" | "medium" | "high";
 export const DEFAULT_MODEL: ModelId = "claude-sonnet-5-5";
-export const DEFAULT_EFFORT: Effort = "low";
+/** Shared by every Claude call of the app. */
 export const MONTHLY_BUDGET_USD = 30;
-export const PROMPT_MAX = 2000;
-export const INSTRUCTIONS_MAX = 1000;
 export const MAX_OUTPUT_TOKENS = 16_000;
-/** $10 per 1000 searches. */
-export const WEB_SEARCH_USD = 0.01;
-export const WEB_LIMITS = { searches: 3, fetches: 3, fetchTokens: 8000 } as const;
 
 export interface TokenUsage {
   input: number;
   output: number;
   cacheWrite: number;
   cacheRead: number;
-  webSearches: number;
-  webFetches: number;
-}
-
-/** A web page Claude read while editing. */
-export interface Source {
-  url: string;
-  title: string;
 }
 
 export function costUsd(model: ModelId, u: TokenUsage): number {
@@ -62,7 +47,7 @@ export function costUsd(model: ModelId, u: TokenUsage): number {
     u.cacheWrite * p.cacheWrite +
     u.cacheRead * p.cacheRead +
     u.output * p.output;
-  return tokens / 1e6 + u.webSearches * WEB_SEARCH_USD;
+  return tokens / 1e6;
 }
 
 export function usdText(v: number): string {

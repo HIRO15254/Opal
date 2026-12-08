@@ -3,13 +3,11 @@
 // `odds`; everything else is rebuilt here from the board in the database.
 import { z } from "zod";
 import { nextSeat, parseContract, parsePlay, toSeat } from "../bridge";
-import type { ClaudeResult, Message } from "../genui/claude";
-import { callClaude, EditError } from "../genui/claude";
-import { assertBudget } from "../genui/edit";
-import type { Effort, ModelId } from "../genui/models";
-import { costUsd, DEFAULT_MODEL, usdText } from "../genui/models";
-import type { SystemBlock } from "../genui/prompt";
-import { recordUsage } from "../genui/store";
+import type { ClaudeResult, Message, SystemBlock } from "../claude";
+import { callClaude, ClaudeError } from "../claude";
+import type { Effort, ModelId } from "../claude-models";
+import { costUsd, DEFAULT_MODEL, usdText } from "../claude-models";
+import { assertBudget, recordUsage } from "../claude-usage";
 import type { DdCard } from "./dd";
 import { buildFacts } from "./facts";
 import type { Claim, ReadCard, ReviewBoard } from "./info";
@@ -82,7 +80,7 @@ export const SOLVED = {
 
 type Checked<T> = { ok: true; value: T } | { ok: false; issues: Array<string> };
 
-/** Asks Claude, checks the answer and retries once with the issues. Throws EditError. */
+/** Asks Claude, checks the answer and retries once with the issues. Throws ClaudeError. */
 async function ask<T>(a: {
   userId: string;
   effort: Effort;
@@ -92,10 +90,9 @@ async function ask<T>(a: {
 }): Promise<{ value: T; costUsd: number }> {
   await assertBudget();
   const messages: Array<Message> = [{ role: "user", content: a.prompt }];
-  const record = (result: Pick<ClaudeResult, "usage">, ok: boolean, error: string | null) =>
+  const record = (result: ClaudeResult, ok: boolean, error: string | null) =>
     recordUsage({
       userId: a.userId,
-      docId: null,
       model: REVIEW_MODEL,
       effort: a.effort,
       usage: result.usage,
@@ -106,25 +103,16 @@ async function ask<T>(a: {
 
   let total = 0;
   for (let attempt = 1; ; attempt++) {
-    let result: ClaudeResult;
-    try {
-      result = await callClaude({
-        model: REVIEW_MODEL,
-        effort: a.effort,
-        system: a.system,
-        messages,
-        web: false,
-      });
-    } catch (error) {
-      if (error instanceof EditError && error.usage) {
-        await record({ usage: error.usage }, false, error.message);
-      }
-      throw error;
-    }
+    const result = await callClaude({
+      model: REVIEW_MODEL,
+      effort: a.effort,
+      system: a.system,
+      messages,
+    });
     total += costUsd(REVIEW_MODEL, result.usage);
     if (result.stopReason === "max_tokens") {
       await record(result, false, "max_tokens");
-      throw new EditError(`出力が上限に達しました（費用 ${usdText(total)}）`);
+      throw new ClaudeError(`出力が上限に達しました（費用 ${usdText(total)}）`);
     }
     const checked = a.check(result.text);
     await record(result, checked.ok, checked.ok ? null : (checked.issues[0] ?? null));
@@ -132,7 +120,7 @@ async function ask<T>(a: {
       return { value: checked.value, costUsd: total };
     }
     if (attempt >= MAX_ATTEMPTS) {
-      throw new EditError(
+      throw new ClaudeError(
         `検証エラーのため保存しませんでした（費用 ${usdText(total)}）\n- ${checked.issues.slice(0, 5).join("\n- ")}`,
       );
     }
@@ -150,7 +138,7 @@ export async function readAuction(
 ): Promise<{ reading: Array<ReadCard>; costUsd: number }> {
   const auction = listCalls(board.auction);
   if (!auction) {
-    throw new EditError("このボードにはオークションの記録がありません");
+    throw new ClaudeError("このボードにはオークションの記録がありません");
   }
   const { value, costUsd: cost } = await ask({
     userId,
@@ -207,7 +195,7 @@ export async function writeReview(a: {
     read: a.reading,
   });
   if (!info) {
-    throw new EditError("このボードにはレビューできるコントラクトとオークションがありません");
+    throw new ClaudeError("このボードにはレビューできるコントラクトとオークションがありません");
   }
   const solved =
     a.cards.map((c) => c.seat + c.card).join() === playOf(board).join() &&
@@ -218,7 +206,7 @@ export async function writeReview(a: {
       return options.length === legal.length && options.every((o) => legal.includes(o.card));
     });
   if (!solved) {
-    throw new EditError("計算結果がこのボードのプレイと一致しません。もう一度お試しください");
+    throw new ClaudeError("計算結果がこのボードのプレイと一致しません。もう一度お試しください");
   }
   const facts = buildFacts({ info, scoring: a.owned.scoring, odds: a.odds });
   const { value, costUsd: cost } = await ask({

@@ -44,7 +44,7 @@
   PBN を1ファイルずつ送る口で、設定画面で発行した API トークン（`Authorization: Bearer opal_…`）で認証する。
   `tokens.ts` はそのトークンの発行（ログイン中のユーザー用）。`boards/[id]/reading.ts` と `boards/[id]/review.ts` は
   ボードのレビュー画面（`/boards/[id]/review`）が順に呼ぶ口で、Claude がオークションを読み、ブラウザで計算した
-  ダブルダミーの結果を受け取ってレビューを書く（管理者のみ、genui と同じ月額予算）
+  ダブルダミーの結果を受け取ってレビューを書く（管理者のみ、Claude の呼び出しは `src/lib/claude-usage.ts` の月額予算を共有する）
 - `middleware/`: 全リクエストに番号順で適用（配色スクリプト、ログインユーザーの共有）
 - `db/schema.ts`: アプリのテーブル。認証テーブルは `@auth-schema` から参照（`.void/` に自動生成）
 - `db/migrations/`: 生成した SQL。デプロイ時に順に適用される

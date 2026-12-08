@@ -16,7 +16,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { fetch } from "void/client";
 import type { Seat } from "../lib/bridge";
-import { modelLabel, usdText } from "../lib/genui/models";
+import { modelLabel, usdText } from "../lib/claude-models";
 import type { Claim, ReviewBoard } from "../lib/review/info";
 import { CONFIDENCE, describe } from "../lib/review/info";
 import { FRAMEWORK } from "../lib/review/knowledge";

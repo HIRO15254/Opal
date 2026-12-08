@@ -1,7 +1,7 @@
 // The review prompt and the checks on Claude's answer. Pure; used by the server.
 import { z } from "zod";
 import type { Seat } from "../bridge";
-import type { SystemBlock } from "../genui/prompt";
+import type { SystemBlock } from "../claude";
 import type { BoardFacts } from "./facts";
 import type { LearnedEntry } from "./knowledge";
 import { FRAMEWORK, renderKnowledge } from "./knowledge";

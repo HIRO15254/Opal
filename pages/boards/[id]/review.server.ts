@@ -3,7 +3,7 @@ import type { InferProps } from "void";
 import { defineHandler, defineHead } from "void";
 import { requireAuth } from "void/auth";
 import { parseContract, toSeatOrNull } from "../../../src/lib/bridge";
-import { canReview } from "../../../src/lib/genui/policy";
+import { canReview } from "../../../src/lib/admin";
 import { listCalls } from "../../../src/lib/review/info";
 import { findBoard, getSaved } from "../../../src/lib/review/store";
 

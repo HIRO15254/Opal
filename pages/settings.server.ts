@@ -5,9 +5,8 @@ import { getAuth, requireAuth } from "void/auth";
 import { z } from "zod";
 import { googleErrorMessage, MIN_PASSWORD_LENGTH } from "../src/lib/auth-messages";
 import { listApiTokens, revokeApiToken } from "../src/lib/api-tokens";
-import { INSTRUCTIONS_MAX } from "../src/lib/genui/models";
-import { canGenerate, isAdmin } from "../src/lib/genui/policy";
-import { getInstructions, saveInstructions, usageByMonth } from "../src/lib/genui/store";
+import { isAdmin } from "../src/lib/admin";
+import { usageByMonth } from "../src/lib/claude-usage";
 
 export type Props = InferProps<typeof loader>;
 
@@ -24,8 +23,7 @@ export const loader = defineHandler(async (c) => {
     },
     linkError: linkError ? googleErrorMessage(linkError) : null,
     tokens: await listApiTokens(user.id),
-    aiInstructions: canGenerate(user) ? await getInstructions(user.id) : null,
-    genuiUsage: isAdmin(user) ? await usageByMonth() : null,
+    claudeUsage: isAdmin(user) ? await usageByMonth() : null,
   };
 });
 
@@ -56,15 +54,5 @@ export const actions = {
   })(async (c, { body }) => {
     const user = requireAuth(c);
     await revokeApiToken(user.id, body.id);
-  }),
-
-  saveInstructions: defineHandler.withValidator({
-    body: z.object({ instructions: z.string().max(INSTRUCTIONS_MAX) }),
-  })(async (c, { body }) => {
-    const user = requireAuth(c);
-    if (!canGenerate(user)) {
-      throw new HTTPException(403, { message: "Not allowed" });
-    }
-    await saveInstructions(user.id, body.instructions.trim());
   }),
 };

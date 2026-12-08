@@ -2,8 +2,8 @@ import { HTTPException } from "hono/http-exception";
 import { defineHandler } from "void";
 import { requireAuth } from "void/auth";
 import { z } from "zod";
-import { asHttp } from "../../../../src/lib/genui/edit";
-import { canReview } from "../../../../src/lib/genui/policy";
+import { canReview } from "../../../../src/lib/admin";
+import { asHttp } from "../../../../src/lib/claude";
 import { REVIEW_MODEL, SOLVED, writeReview } from "../../../../src/lib/review/run";
 import { findBoard, getSaved, saveReview } from "../../../../src/lib/review/store";
 

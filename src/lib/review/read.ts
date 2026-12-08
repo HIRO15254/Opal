@@ -2,7 +2,7 @@
 // a program can check. It sees the calls only, never a hand, so one reading serves every board
 // with the same auction and system. Pure; used by the server.
 import { z } from "zod";
-import type { SystemBlock } from "../genui/prompt";
+import type { SystemBlock } from "../claude";
 import type { FactCall, ReadCard } from "./info";
 import { readAnswer } from "./prompt";
 
