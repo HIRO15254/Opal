@@ -1,8 +1,9 @@
-import { ActionIcon, Box, Card, Group, Loader, Stack, Tabs, Text } from "@mantine/core";
+import { ActionIcon, Box, Button, Card, Group, Loader, Stack, Tabs, Text } from "@mantine/core";
 import {
   IconAward,
   IconChevronDown,
   IconChevronUp,
+  IconFlask,
   IconGavel,
   IconPlayCard,
   IconStack2,
@@ -237,6 +238,16 @@ export default function BoardPage({ board: b, tournament: t, prevId, nextId }: P
               during the trick
               {dds.status === "loading" ? " (computing…)" : ""}.
             </Text>
+            <Button
+              component={Link}
+              href={routeUrl("/boards/[id]/lab", { params: { id: String(b.id) } })}
+              variant="default"
+              size="xs"
+              leftSection={<IconFlask size={14} />}
+              style={{ alignSelf: "flex-start" }}
+            >
+              Solver lab
+            </Button>
           </Stack>
         </Tabs.Panel>
 
