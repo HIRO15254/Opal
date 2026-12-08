@@ -2,12 +2,13 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { generateToken, hashToken, readBearer } from "../src/lib/api-token";
 import type { tournamentSchema } from "../src/lib/import";
-import { importPbnFile } from "../src/lib/import-api";
+import { importPbnFile, listImported } from "../src/lib/import-api";
 
 // importPbnFile reads D1 through these modules; tests replace them (no Worker, no D1).
-const { userIdForToken, saveTournament } = vi.hoisted(() => ({
+const { userIdForToken, saveTournament, listSourceIds } = vi.hoisted(() => ({
   userIdForToken: vi.fn<(token: string) => Promise<string | null>>(),
   saveTournament: vi.fn(),
+  listSourceIds: vi.fn(),
 }));
 vi.mock("../src/lib/api-tokens", () => ({ userIdForToken }));
 vi.mock("void/db", () => ({}));
@@ -15,6 +16,7 @@ vi.mock("@schema", () => ({}));
 vi.mock("../src/lib/import", async (importOriginal) => ({
   ...(await importOriginal<{ tournamentSchema: typeof tournamentSchema }>()),
   saveTournament,
+  listSourceIds,
 }));
 
 const pbn = readFileSync(new URL("./fixtures/daily.pbn", import.meta.url), "utf8");
@@ -104,5 +106,25 @@ describe("importPbnFile (POST /api/import)", () => {
     const res = await importPbnFile(bearer, body("x".repeat(2_000_001)));
     expect(res.status).toBe(413);
     expect(saveTournament).not.toHaveBeenCalled();
+  });
+});
+
+describe("listImported (GET /api/import)", () => {
+  beforeEach(() => {
+    userIdForToken.mockReset();
+    listSourceIds.mockReset();
+  });
+
+  it("lists only the token owner's tournaments, and nothing without a valid token", async () => {
+    userIdForToken.mockResolvedValue(null);
+    expect((await listImported(bearer)).status).toBe(401);
+    expect((await listImported(undefined)).status).toBe(401);
+    expect(listSourceIds).not.toHaveBeenCalled();
+
+    const known = [{ family: "DAILY", sourceId: "7119", parentSourceId: null, completed: true }];
+    userIdForToken.mockResolvedValue("user-1");
+    listSourceIds.mockResolvedValue(known);
+    expect(await listImported(bearer)).toEqual({ status: 200, body: { tournaments: known } });
+    expect(listSourceIds).toHaveBeenCalledWith("user-1");
   });
 });

@@ -34,6 +34,7 @@ const boardSchema = z.object({
 
 export const tournamentSchema = z.object({
   sourceId: z.string().min(1).max(100),
+  parentSourceId: s(100),
   name: z.string().min(1).max(200),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   family: z.enum(["DAILY", "SERIES", "BP_CIRCUIT", "OTHER"]),
@@ -54,6 +55,7 @@ export const tournamentSchema = z.object({
   outcome: s(40),
   endAt: s(40),
   playedAt: s(40),
+  completed: z.boolean(),
   matches: z
     .array(
       z.object({
@@ -110,6 +112,7 @@ export async function saveTournament(
       userId,
       source: "funbridge",
       sourceId: t.sourceId,
+      parentSourceId: t.parentSourceId,
       name: t.name,
       date: t.date,
       family: t.family,
@@ -131,6 +134,7 @@ export async function saveTournament(
       outcome: t.outcome,
       endAt: t.endAt,
       playedAt: t.playedAt,
+      completed: t.completed,
     })
     .returning({ id: tournaments.id });
   const tournamentId = row.id;
@@ -143,4 +147,24 @@ export async function saveTournament(
     await db.batch([stmts[0], ...stmts.slice(1)]);
   }
   return existing[0] ? "updated" : "added";
+}
+
+/** A tournament as the exporter sees it, to skip the ones the user already has. */
+export interface KnownTournament {
+  family: string;
+  sourceId: string;
+  parentSourceId: string | null;
+  completed: boolean;
+}
+
+export async function listSourceIds(userId: string): Promise<Array<KnownTournament>> {
+  return db
+    .select({
+      family: tournaments.family,
+      sourceId: tournaments.sourceId,
+      parentSourceId: tournaments.parentSourceId,
+      completed: tournaments.completed,
+    })
+    .from(tournaments)
+    .where(and(eq(tournaments.userId, userId), eq(tournaments.source, "funbridge")));
 }

@@ -43,6 +43,19 @@ describe("parsePbn", () => {
     expect(parseContractGroups(b.contractGroups)).toHaveLength(67);
   });
 
+  it("reads whether Funbridge finished the tournament and the BIC event it belongs to", () => {
+    // An export without the tag (older exporters) counts as not finished.
+    const [old] = parsePbn(fixture("daily.pbn"));
+    expect(old).toMatchObject({ completed: false, parentSourceId: null });
+    const [part] = parsePbn(
+      fixture("daily.pbn").replaceAll(
+        '[FunbridgeCompletion "COMPLETED"]',
+        '[FunbridgeTournamentFinished "TRUE"]\n[FunbridgeParentEventId "9001"]',
+      ),
+    );
+    expect(part).toMatchObject({ completed: true, parentSourceId: "9001" });
+  });
+
   it("reads knockout rounds and treats a board with a contract as played", () => {
     const [t] = parsePbn(fixture("knockout.pbn"));
     expect(t.kind).toBe("KNOCKOUT");

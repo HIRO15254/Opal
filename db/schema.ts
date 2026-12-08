@@ -19,6 +19,8 @@ export const tournaments = sqliteTable(
       .references(() => userTable.id, { onDelete: "cascade" }),
     source: text("source").notNull().default("funbridge"),
     sourceId: text("source_id").notNull(),
+    // FunbridgeParentEventId: the BIC event a part was played in; Funbridge lists only the event.
+    parentSourceId: text("parent_source_id"),
     name: text("name").notNull(),
     date: text("date").notNull(), // YYYY-MM-DD
     family: text("family").notNull(), // DAILY | SERIES | BP_CIRCUIT | OTHER
@@ -40,6 +42,8 @@ export const tournaments = sqliteTable(
     outcome: text("outcome"),
     endAt: text("end_at"),
     playedAt: text("played_at"),
+    // FunbridgeTournamentFinished: finished in Funbridge, so the exporter need not send it again.
+    completed: integer("completed", { mode: "boolean" }).notNull().default(false),
     importedAt: text("imported_at")
       .notNull()
       .default(sql`(datetime('now'))`),

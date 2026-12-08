@@ -47,6 +47,8 @@ export interface ParsedBoard {
 
 export interface ParsedTournament {
   sourceId: string;
+  /** The BIC event this part was played in (FunbridgeParentEventId). */
+  parentSourceId: string | null;
   name: string;
   date: string; // YYYY-MM-DD
   family: Family;
@@ -67,6 +69,8 @@ export interface ParsedTournament {
   outcome: string | null;
   endAt: string | null;
   playedAt: string | null;
+  /** FunbridgeTournamentFinished: Funbridge has finished it, so no more results will come. */
+  completed: boolean;
   matches: Array<ParsedMatch>;
   boards: Array<ParsedBoard>;
 }
@@ -248,6 +252,7 @@ export function parsePbn(text: string): Array<ParsedTournament> {
     const boards = games.map(board).sort((a, b) => a.boardNo - b.boardNo);
     out.push({
       sourceId: id,
+      parentSourceId: str(pick("FunbridgeParentEventId")),
       name: t.get("Event") ?? "Tournament",
       date: date(t),
       family: family(t.get("FunbridgeTournamentFamily")),
@@ -268,6 +273,7 @@ export function parsePbn(text: string): Array<ParsedTournament> {
       outcome: str(pick("FunbridgeOutcome")),
       endAt: str(pick("FunbridgeEndAt")),
       playedAt: str(pick("FunbridgePlayedAt")),
+      completed: pick("FunbridgeTournamentFinished") === "TRUE",
       matches: parseKnockoutRounds(pick("FunbridgeKnockoutRounds")),
       boards,
     });
@@ -364,6 +370,7 @@ export function writePbn(t: PbnTournament): string {
     ...tag("FunbridgeLevel", t.level),
     ...tag("FunbridgeOutcome", t.outcome),
     ...tag("FunbridgeParticipantCount", t.participantCount),
+    ...tag("FunbridgeParentEventId", t.parentSourceId),
     ...tag("FunbridgePeriod", t.period),
     ...tag("FunbridgePeriodEndAt", t.periodEndAt),
     ...tag("FunbridgePeriodStartAt", t.periodStartAt),
@@ -371,6 +378,7 @@ export function writePbn(t: PbnTournament): string {
     ...tag("FunbridgeRank", t.rank),
     ...tag("FunbridgeRegion", t.region),
     ...tag("FunbridgeTournamentFamily", t.family),
+    ...tag("FunbridgeTournamentFinished", t.completed ? "TRUE" : "FALSE"),
     ...tag("FunbridgeTournamentId", t.sourceId),
     ...tag("FunbridgeTournamentScore", t.score),
   ];
