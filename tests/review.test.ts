@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Dds, loadDds } from "bridge-dds";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { parseContract, parsePlay, toSeat } from "../src/lib/bridge";
+import { parseContract, parseDeal, parsePlay, SEATS, toSeat } from "../src/lib/bridge";
 import { parsePbn } from "../src/lib/pbn";
 import type { DdCard } from "../src/lib/review/dd";
 import { analysePlay } from "../src/lib/review/dd";
@@ -229,6 +229,45 @@ describe("analyseOdds", () => {
       expect(odds[i].options.map((o) => o.card).sort()).toEqual(
         [...info.cards[v.n - 1].legal].sort(),
       );
+    });
+  });
+
+  it("values a decision whose legal cards are all equivalent", () => {
+    // 3NT by North; East leads the C7 and South (dummy, the user) follows from C43. The solver
+    // scores such a decision -2 without searching.
+    const forced = {
+      boardNo: 5,
+      vulnerable: "NS",
+      deal: "W:J976.A42.AQ9.962 A5.KJ75.J876.KQJ T83.98.T52.AT875 KQ42.QT63.K43.43",
+      declarer: "N",
+      contract: "3NT",
+      auction: "W\nPass 1NT Pass 3NT\nPass Pass Pass",
+      play: "E\nC7 C3 C9 CK\nCA C4 C6 CQ",
+    };
+    const played = analysePlay(solver, {
+      deal: forced.deal,
+      trump: "NT",
+      declarer: "N",
+      tricks: parsePlay(forced.play, "NT"),
+    });
+    const built = buildInfo({ board: forced, hero: "S", cards: played, read: [] });
+    const hands = parseDeal(forced.deal);
+    if (!built || !hands) {
+      throw new Error("forced board has nothing to review");
+    }
+    hands.E.C = hands.E.C.replace("7", "");
+    // Every hand shown, so the one deal drawn is the real one.
+    const view = {
+      ...built.views[0],
+      visible: SEATS.map((seat) => ({ seat, hand: hands[seat] })),
+      hidden: [],
+      unseen: [],
+    };
+    expect(view).toMatchObject({ n: 2, seat: "S" });
+    const [solved] = analyseOdds(solver, { ...built, views: [view] }, 1).values();
+    expect(Object.fromEntries(solved.options.map((o) => [o.card, o.tricks]))).toEqual({
+      C3: played[1].before,
+      C4: played[1].before,
     });
   });
 });

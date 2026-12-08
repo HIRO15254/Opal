@@ -2,7 +2,7 @@
 // and every legal card is played out double dummy on each of them. How the hidden cards really
 // lay is never used. The solver is passed in, so this runs in the browser worker and in tests.
 import type { Seat, Suit } from "../bridge";
-import { SEATS, SUITS } from "../bridge";
+import { nextSeat, sameSide, SEATS, SUITS } from "../bridge";
 import type { PlaySolver } from "./dd";
 import type { Certainty, Claim, Hand, Info, View } from "./info";
 import { CONFIDENCE, fits, handHcp } from "./info";
@@ -162,6 +162,91 @@ function draw(
   return { drawn, loose };
 }
 
+/** The cards still held, the current trick and who led it. */
+interface Position {
+  trump: Suit | null;
+  leader: Seat;
+  /** Cards played to the current trick, from the leader on. */
+  trick: Array<string>;
+  hands: Record<Seat, Hand>;
+}
+
+/** The card that wins a full trick. */
+function winning(trick: Array<string>, trump: Suit | null) {
+  return trick.reduce((best, c) => {
+    if ((c[0] === trump) !== (best[0] === trump)) {
+      return c[0] === trump ? c : best;
+    }
+    return c[0] === best[0] && LOW.indexOf(c[1]) > LOW.indexOf(best[1]) ? c : best;
+  });
+}
+
+/**
+ * Per legal card of the player to move: the tricks that player's side still takes, the current
+ * trick included. When every legal card is equivalent the solver does not search and scores
+ * them -2, so the card is played and the rest solved.
+ */
+function solve(solver: PlaySolver, p: Position): Map<string, number> {
+  const inSuit = [0, 0, 0];
+  const inRank = [0, 0, 0];
+  p.trick.forEach((c, i) => {
+    inSuit[i] = "SHDC".indexOf(c[0]);
+    inRank[i] = LOW.indexOf(c[1]) + 2;
+  });
+  const solved = solver.SolveBoardPBN(
+    {
+      trump: p.trump ? SUITS.indexOf(p.trump) : 4,
+      first: SEATS.indexOf(p.leader),
+      currentTrickSuit: inSuit,
+      currentTrickRank: inRank,
+      remainCards: `N:${SEATS.map((s) => SUITS.map((u) => p.hands[s][u]).join(".")).join(" ")}`,
+    },
+    -1, // no target: find the maximum
+    3, // every legal card with its score
+    0,
+  );
+  // `equals` holds the equivalent lower cards, one bit per rank.
+  const scores = new Map<string, number>();
+  for (let j = 0; j < solved.cards; j++) {
+    const suit = SUITS[solved.suit[j]];
+    scores.set(suit + LOW[solved.rank[j] - 2], solved.score[j]);
+    for (let r = 2; r <= 14; r++) {
+      if (solved.equals[j] & (1 << r)) {
+        scores.set(suit + LOW[r - 2], solved.score[j]);
+      }
+    }
+  }
+  if (solved.cards !== 1 || solved.score[0] !== -2) {
+    return scores;
+  }
+  const value = afterPlaying(solver, p, SUITS[solved.suit[0]], LOW[solved.rank[0] - 2]);
+  return new Map([...scores.keys()].map((c) => [c, value]));
+}
+
+/** The tricks the side of the player to move still takes once it plays the card. */
+function afterPlaying(solver: PlaySolver, p: Position, suit: Suit, rank: string): number {
+  const mover = nextSeat(p.leader, p.trick.length);
+  const left = SUITS.reduce((n, u) => n + p.hands[mover][u].length, 0);
+  const hands = {
+    ...p.hands,
+    [mover]: { ...p.hands[mover], [suit]: p.hands[mover][suit].replace(rank, "") },
+  };
+  const trick = [...p.trick, suit + rank];
+  // The next player in a trick is always an opponent: it takes the rest of the tricks.
+  if (trick.length < 4) {
+    return left - Math.max(...solve(solver, { ...p, trick, hands }).values());
+  }
+  const winner = nextSeat(p.leader, trick.indexOf(winning(trick, p.trump)));
+  const ours = sameSide(winner, mover);
+  if (left === 1) {
+    return ours ? 1 : 0;
+  }
+  const next = Math.max(
+    ...solve(solver, { trump: p.trump, leader: winner, trick: [], hands }).values(),
+  );
+  return ours ? 1 + next : left - 1 - next;
+}
+
 function oddsAt(
   solver: PlaySolver,
   info: Info,
@@ -171,15 +256,10 @@ function oddsAt(
 ): Odds {
   const rand = mulberry(hash(`${info.key}#${view.n}`));
   const { drawn, loose } = draw(view, info.claims, deals, confidence, rand);
-  const trump = info.contract.strain === "NT" ? 4 : SUITS.indexOf(info.contract.strain);
+  const trump = info.contract.strain === "NT" ? null : info.contract.strain;
   const need = info.declaring ? info.contract.level + 6 : 8 - info.contract.level;
   const have = info.declaring ? view.won.declarer : view.won.defence;
-  const inSuit = [0, 0, 0];
-  const inRank = [0, 0, 0];
-  view.sofar.forEach((p, i) => {
-    inSuit[i] = "SHDC".indexOf(p.card[0]);
-    inRank[i] = LOW.indexOf(p.card[1]) + 2;
-  });
+  const trick = view.sofar.map((p) => p.card);
 
   // Per card: the user's side's tricks on each deal drawn.
   const per = new Map<string, Array<number>>();
@@ -191,30 +271,7 @@ function oddsAt(
     view.hidden.forEach((h, i) => {
       all[h.seat] = hands[i].left;
     });
-    const solved = solver.SolveBoardPBN(
-      {
-        trump,
-        first: SEATS.indexOf(view.leader),
-        currentTrickSuit: inSuit,
-        currentTrickRank: inRank,
-        remainCards: `N:${SEATS.map((s) => SUITS.map((u) => all[s][u]).join(".")).join(" ")}`,
-      },
-      -1, // no target: find the maximum
-      3, // every legal card with its score
-      0,
-    );
-    // score = tricks the side to play still takes; `equals` holds the equivalent lower cards.
-    const scores = new Map<string, number>();
-    for (let j = 0; j < solved.cards; j++) {
-      const suit = SUITS[solved.suit[j]];
-      scores.set(suit + LOW[solved.rank[j] - 2], solved.score[j]);
-      for (let r = 2; r <= 14; r++) {
-        if (solved.equals[j] & (1 << r)) {
-          scores.set(suit + LOW[r - 2], solved.score[j]);
-        }
-      }
-    }
-    for (const [card, score] of scores) {
+    for (const [card, score] of solve(solver, { trump, leader: view.leader, trick, hands: all })) {
       const won = per.get(card);
       if (won) {
         won.push(have + score);
