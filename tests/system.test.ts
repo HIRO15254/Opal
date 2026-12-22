@@ -1,0 +1,173 @@
+import { Dds, loadDds } from "bridge-dds";
+import { describe, expect, it } from "vite-plus/test";
+import type { Seat } from "../src/lib/bridge";
+import { nextSeat } from "../src/lib/bridge";
+import { judgeCall } from "../src/lib/review/calls";
+import { gradesOf, tallyOf } from "../src/lib/review/grade";
+import type { Hand, Info } from "../src/lib/review/info";
+import { simulateCall } from "../src/lib/review/sim";
+import { autoReview, readBoard, solveBoard } from "../src/lib/review/solved";
+import { chooseCall, menuAt, readCalls } from "../src/lib/review/system";
+
+const auction = (dealer: Seat, calls: string) =>
+  calls
+    .split(" ")
+    .filter(Boolean)
+    .map((c, i) => ({ seat: nextSeat(dealer, i), text: c === "-" ? "Pass" : c }));
+const hand = (text: string): Hand => {
+  const [S, H, D, C] = text.split(".");
+  return { S, H, D, C };
+};
+/** What South calls next with a hand; South's side plays SAYC. */
+const bids = (dealer: Seat, calls: string, cards: string) =>
+  chooseCall(menuAt(auction(dealer, calls), "S", "S"), hand(cards))?.call ?? null;
+
+describe("SAYC のビッド", () => {
+  it.each([
+    ["15〜17点のバランスは 1NT", "AQ5.K74.KJ83.Q92", "1NT"],
+    ["5枚メジャー", "AQ753.K7.KJ83.92", "1S"],
+    ["4-4 のマイナーは 1♦", "A5.K74.KJ83.QT92", "1D"],
+    ["3-3 のマイナーは 1♣", "AQ75.K74.K83.J92", "1C"],
+    ["4-4-3-2 は3枚でも 1♦", "AQ75.KJ74.832.Q9", "1D"],
+    ["ウィーク2", "KQJ853.74.83.J92", "2S"],
+    ["弱い手はパス", "K5.Q74.J8632.Q92", "Pass"],
+  ])("オープン: %s", (_, cards, call) => {
+    expect(bids("S", "", cards)).toBe(call);
+  });
+
+  it.each([
+    ["1S -", "K74.Q5.KT832.J92", "2S"],
+    ["1S -", "7.KQ5.KT832.J932", "1NT"],
+    ["1NT -", "KQ742.Q5.832.J92", "2H"],
+    ["1NT -", "KQ74.Q5.K832.J92", "2C"],
+    ["1NT -", "K74.Q52.832.J932", "Pass"],
+    ["1D 1H", "KQ74.52.832.KJ32", "X"],
+    ["1D 1H", "KQ742.52.832.KJ3", "1S"],
+  ])("パートナーの %s のあと", (calls, cards, call) => {
+    expect(bids("N", calls, cards)).toBe(call);
+  });
+});
+
+describe("readCalls", () => {
+  it("約束のとおりに読み、できないことを約束とは読まない", () => {
+    const [open, pass, raise] = readCalls(auction("N", "1H - 2H"), "S");
+    expect(open).toMatchObject({ call: 1, certainty: "agreed" });
+    expect(open.shows.length?.H).toEqual([5, 13]);
+    expect(pass.certainty).toBe("inferred");
+    expect(raise.shows).toMatchObject({ length: { H: [3, 13] } });
+  });
+
+  it("相手のスートのビッドを、そのスートを持つとは読まない", () => {
+    // North raises hearts by bidding the opponents' spades.
+    const cards = readCalls(auction("S", "1H 1S 2S"), "S");
+    expect(cards.find((c) => c.call === 3)?.shows.length?.S).toBeUndefined();
+  });
+});
+
+const about = (
+  cards: string,
+  dealer: Seat,
+  calls: string,
+): Pick<Info, "calls" | "hero" | "mine"> => ({
+  calls: auction(dealer, calls).map((c, i) => ({ ...c, n: i + 1, hero: c.seat === "S" })),
+  hero: "S",
+  mine: hand(cards),
+});
+
+describe("judgeCall", () => {
+  it("約束どおりのコールは、計算しなくても妥当とする", () => {
+    const v = judgeCall(about("AQ5.K74.KJ83.Q92", "S", "1NT - - -"), 1, "imp", null);
+    expect(v).toMatchObject({ verdict: "fine", indicated: ["1NT"], knowledge: ["S2-1"] });
+    expect(v.reasoning).toMatchObject({ conflict: "" });
+  });
+
+  it("手が約束と違うコールは疑い、どこが違うかを書く", () => {
+    // 1NT with 12 points: three short.
+    const v = judgeCall(about("AQ5.K74.K983.J92", "S", "1NT - - -"), 1, "imp", null);
+    expect(v.verdict).toBe("questionable");
+    expect(v.indicated).toEqual(["1D"]);
+    expect(v.reasoning).toMatchObject({ conflict: expect.stringContaining("13HCP") });
+  });
+});
+
+const dds = new Dds(await loadDds());
+describe("規則の表が知らないこと", () => {
+  it("意味を読めないコールには評価を付けない", () => {
+    // 1H and then 5C: neither the card nor natural bidding says what it is.
+    const v = judgeCall(about("AKQ85.A7.K94.T62", "N", "1H - 6D - - -"), 3, "imp", null);
+    expect(v).toMatchObject({ unread: true, verdict: "fine" });
+    expect(tallyOf({ bidding: [v], play: [] })).toEqual({
+      blunder: 0,
+      mistake: 0,
+      questionable: 0,
+    });
+    expect(gradesOf({ bidding: [v], play: [] })).toEqual([]);
+  });
+
+  it("規則もその手に選ぶコールなら、約束と違っても疑わない", () => {
+    // A reverse in a three-card suit is what is left for 17 points without a better bid.
+    const v = judgeCall(about("A96.A87.KQ6.A865", "S", "1C - 1S - 2D - - -"), 5, "mp", null);
+    expect(v.indicated).toEqual([v.text]);
+    expect(v.verdict).toBe("fine");
+  });
+
+  it("パスした手のオーバーコールに、オープンの強さを求めない", () => {
+    const shown = readCalls(auction("S", "- - - 1H - 2H 3D"), "S").find((c) => c.call === 7);
+    expect(shown?.shows.hcp?.[0]).toBeLessThanOrEqual(8);
+  });
+
+  it("エースを聞かれた答えや、スラムを探るコールを最後のコントラクトにしない", () => {
+    // After 4NT and the answer, the asker goes back to the hearts they agreed on.
+    const next = bids("N", "1H - 3H - 4NT - 5D -", "K74.QJ85.832.KQ3");
+    expect(next).not.toBe("Pass");
+  });
+});
+
+describe("計算だけの評価", () => {
+  // South overbids a balanced nine to a small slam; the play ends after the first trick.
+  const board = {
+    boardNo: 1,
+    vulnerable: "None",
+    deal: "N:AK4.QJ5.KQ72.J93 J852.K93.J84.K62 QT6.A742.A53.T85 973.T86.T96.AQ74",
+    declarer: "N",
+    contract: "6NT",
+    auction: "N\n1NT Pass 6NT Pass\nPass Pass",
+    play: null,
+  };
+  const read = readBoard(dds, board, "S");
+  if (!read) {
+    throw new Error("no board");
+  }
+  const { info } = read;
+
+  it("着いたコントラクトの差から、大きな損を見つける", async () => {
+    const sim = await simulateCall(dds, info, 3, "imp", 20);
+    expect(sim?.options[0].gain).toBeGreaterThan(5);
+    const v = judgeCall(info, 3, "imp", sim);
+    expect(v.verdict).toBe("mistake");
+    expect(v.indicated).not.toContain("6NT");
+  }, 60_000);
+
+  it("途中で止めて続きから計算しても、同じ結果になる", async () => {
+    const whole = await solveBoard({ solver: dds, info, scoring: "IMP" });
+    // Stopped after every decision, as a Worker may be.
+    let kept: Awaited<ReturnType<typeof solveBoard>> = null;
+    let turns = 0;
+    for (let done = null; !done && turns < 10; turns++) {
+      done = await solveBoard({
+        solver: dds,
+        info,
+        scoring: "IMP",
+        from: kept,
+        async goOn(solved) {
+          kept = solved;
+          return false;
+        },
+      });
+    }
+    expect(kept).toEqual(whole);
+    expect(whole && autoReview(info, "IMP", whole).bidding).toMatchObject([
+      { call: 3, text: "6NT", verdict: "mistake" },
+    ]);
+  }, 60_000);
+});

@@ -1,33 +1,17 @@
 /*
- * What Mantine's theme has no name for: the page behind the panels, and the colours of the
- * grades and of the four suits (a four-colour deck: spades are the text's own). Nothing else on screen is coloured; results (MP%, IMPs, the field)
- * never are, for they are not what is judged.
+ * Colours are Mantine's palettes in Mantine's own roles, which follow the scheme by themselves:
+ * -filled with -contrast on it for marks, -light with -light-color for tinted boards, -text for
+ * suits and signs. No shade is picked by hand. What is coloured: the grades (grade.tsx), the four
+ * suits (a four-colour deck: spades are the text's own) and the sides of the table; results (MP%,
+ * IMPs, the field) never are, for they are not what is judged.
  */
 :root {
   @mixin light-root {
     --o-page: var(--mantine-color-gray-0);
-    --o-hearts: var(--mantine-color-red-7);
-    --o-diamonds: var(--mantine-color-blue-7);
-    --o-clubs: var(--mantine-color-green-8);
-    --o-declaring: var(--mantine-color-grape-7);
-    --o-defending: var(--mantine-color-cyan-7);
   }
   @mixin dark-root {
     --o-page: var(--mantine-color-dark-9);
-    --o-hearts: var(--mantine-color-red-4);
-    --o-diamonds: var(--mantine-color-blue-3);
-    --o-clubs: var(--mantine-color-green-3);
-    --o-declaring: var(--mantine-color-grape-4);
-    --o-defending: var(--mantine-color-cyan-4);
   }
-
-  --o-good: var(--mantine-color-teal-6);
-  --o-best: var(--mantine-color-green-6);
-  --o-fine: var(--mantine-color-green-4);
-  --o-close: var(--mantine-color-gray-5);
-  --o-questionable: var(--mantine-color-yellow-5);
-  --o-mistake: var(--mantine-color-orange-6);
-  --o-blunder: var(--mantine-color-red-7);
 }
 
 body {
@@ -37,13 +21,13 @@ body {
 }
 
 [data-suit="H"] {
-  color: var(--o-hearts);
+  color: var(--mantine-color-red-text);
 }
 [data-suit="D"] {
-  color: var(--o-diamonds);
+  color: var(--mantine-color-blue-text);
 }
 [data-suit="C"] {
-  color: var(--o-clubs);
+  color: var(--mantine-color-green-text);
 }
 
 h1,

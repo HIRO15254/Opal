@@ -3,6 +3,7 @@
 import { Accordion, Button, Group, SimpleGrid, Stack, Table, Text, Title } from "@mantine/core";
 import { IconArrowRight } from "@tabler/icons-react";
 import type { ReactNode } from "react";
+import { isLegalCall } from "../../lib/bridge";
 import { rawText } from "../../lib/format";
 import type { CallMoment, CardMoment, Replay } from "../../lib/replay";
 import { knownAt } from "../../lib/replay";
@@ -46,7 +47,7 @@ function SimRow({
 }: {
   call: string;
   line: Sim["played"];
-  /** Against the contract reached. */
+  /** Against the user's call. */
   diff: ReactNode;
   mine?: boolean;
 }) {
@@ -56,9 +57,17 @@ function SimRow({
         <CallText text={call} />
       </Table.Td>
       <Table.Td>
-        <PlayedText contract={line.contract} declarer={line.declarer} />
+        <PlayedText
+          contract={line.contract}
+          declarer={line.contract === "Pass" ? null : line.declarer}
+        />
+        {line.share !== undefined && line.share < 0.995 && (
+          <Text span fz="xs" c="dimmed" ml={6}>
+            {percent(line.share)}
+          </Text>
+        )}
       </Table.Td>
-      <Table.Td ta="right">{percent(line.make)}</Table.Td>
+      <Table.Td ta="right">{line.contract === "Pass" ? "—" : percent(line.make)}</Table.Td>
       <Table.Td ta="right">{rawText(Math.round(line.score))}</Table.Td>
       <Table.Td ta="right" pr={0}>
         {diff}
@@ -67,7 +76,7 @@ function SimRow({
   );
 }
 
-function SimTable({ sim, bid }: { sim: Sim; bid: string }) {
+function SimTable({ sim, options, bid }: { sim: Sim; options: Sim["options"]; bid: string }) {
   return (
     <Stack gap="xs">
       <Table fz="sm" horizontalSpacing={6} verticalSpacing={6}>
@@ -84,7 +93,7 @@ function SimTable({ sim, bid }: { sim: Sim; bid: string }) {
         </Table.Thead>
         <Table.Tbody>
           <SimRow call={bid} line={sim.played} diff="あなた" mine />
-          {sim.options.map((o) => (
+          {options.map((o) => (
             <SimRow
               key={o.bid + o.contract + o.declarer}
               call={o.bid}
@@ -105,7 +114,7 @@ function SimTable({ sim, bid }: { sim: Sim; bid: string }) {
         </Table.Tbody>
       </Table>
       <Text fz="xs" c="dimmed">
-        {`この時点の情報に合う${sim.deals}ディールで、最終コントラクトをダブルダミーで比べました。差がプラスなら別のコールのほうが良かったことを示します。${sim.loose > 0 ? `${sim.loose}ディールは自分の手だけから作りました。` : ""}`}
+        {`この時点の情報に合う${sim.deals}ディールで、${sim.played.share === undefined ? "最終コントラクトを" : "それぞれのコールのあとを最後までビッドさせ、着いたコントラクトを"}ダブルダミーで比べました。差がプラスなら別のコールのほうが良かったことを示します。${sim.loose > 0 ? `${sim.loose}ディールは自分の手だけから作りました。` : ""}`}
       </Text>
     </Stack>
   );
@@ -218,6 +227,9 @@ export function Coach({
     (c) => c.n === m.n && c.phase === (m.kind === "call" ? "auction" : "play"),
   );
 
+  // Reviews from before the calls were checked compare some that could not be made.
+  const before = r.moments.flatMap((x) => (x.kind === "call" && x.n < m.n ? [x] : []));
+  const others = call?.sim?.options.filter((o) => isLegalCall(before, m.seat, o.bid)) ?? [];
   const rule = play?.rule ?? null;
   const cited = item?.knowledge ?? [];
   const entries = (item && rule && !cited.includes(rule.id) ? [rule.id, ...cited] : cited).flatMap(
@@ -265,7 +277,7 @@ export function Coach({
           </Title>
           <Text fz="sm" c="dimmed">
             {m.kind === "card"
-              ? "カードを選ぶと、評価とレビューが出ます。"
+              ? "カードを選ぶと、評価と理由が出ます。"
               : "決めてから答えを開いてください。"}
           </Text>
           {/* The cards of the hand lie too close together for a finger. */}
@@ -298,9 +310,14 @@ export function Coach({
               <Prose text={c.note} />
             </Text>
           ))}
+          {call?.unread && (
+            <Text fz="sm" c="dimmed">
+              決まった意味を読み取れないコールなので、評価していません。
+            </Text>
+          )}
           {m.own && !reviewed && (
             <Text fz="sm" c="dimmed">
-              レビューすると、この判断の評価と理由が出ます。
+              計算が終わると、この判断の評価が出ます。
             </Text>
           )}
         </>
@@ -310,10 +327,12 @@ export function Coach({
         {...folds}
         items={[
           !pending &&
-            call?.sim !== undefined && {
+            call?.sim !== undefined &&
+            !call.unread &&
+            others.length > 0 && {
               value: "options",
               title: "別のコールなら",
-              body: <SimTable sim={call.sim} bid={call.text} />,
+              body: <SimTable sim={call.sim} options={others} bid={call.text} />,
             },
           !pending &&
             play !== null &&

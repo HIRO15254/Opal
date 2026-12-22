@@ -2,7 +2,7 @@ import { HTTPException } from "hono/http-exception";
 import { defineHandler } from "void";
 import { requireAuth } from "void/auth";
 import { z } from "zod";
-import { SAVED_LAB } from "../../../../src/lib/review/run";
+import { SAVED_LAB } from "../../../../src/lib/review/solved";
 import { findBoard, saveLab } from "../../../../src/lib/review/store";
 
 // PUT /api/boards/:id/lab — what the review page's solver lab holds for the board: claims switched

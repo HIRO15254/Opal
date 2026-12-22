@@ -4,7 +4,6 @@ import {
   Alert,
   Box,
   Button,
-  Checkbox,
   Group,
   Loader,
   NavLink,
@@ -14,6 +13,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
+import { IconMessagePlus } from "@tabler/icons-react";
 import { useState } from "react";
 import type { DdsResponse } from "../../lib/dds.worker";
 import type { FieldRow } from "../../lib/bridge";
@@ -30,7 +30,6 @@ import {
   gradeOfCard,
   gradesOf,
 } from "../../lib/review/grade";
-import type { Step } from "../../lib/review/pipeline";
 import type { DecisionKey, Review } from "../../lib/review/prompt";
 import { costOfCard, percent, SEVERITY_LABEL } from "../../lib/review/words";
 import type { Unit } from "../../lib/score";
@@ -41,13 +40,6 @@ import { Folds } from "./Folds";
 import { More } from "./More";
 import { Lessons, SummaryText } from "./Texts";
 import type { ReviewRun } from "./useReviewRun";
-
-export const stepText = (step: Step) =>
-  step.at === "reading"
-    ? "ビッドを読んでいます"
-    : step.at === "solving"
-      ? `確率を計算しています（${step.done + 1} / ${step.of}）`
-      : "レビューを書いています";
 
 function Turning({ review, onGo }: { review: Review; onGo: (key: DecisionKey) => void }) {
   const items = [
@@ -126,11 +118,11 @@ function disagreements(a: {
   const bids = doubted(review.bidding.map(gradeOfCall));
   if (bids && a.share >= COMMON) {
     notes.push(
-      `レビューはビッドに疑問を付けましたが、${percent(a.share)}の人が同じコントラクトでした。途中のコールは違うかもしれません。`,
+      `評価はビッドに疑問を付けましたが、${percent(a.share)}の人が同じコントラクトでした。途中のコールは違うかもしれません。`,
     );
   } else if (!bids && review.bidding.length > 0 && a.share < RARE) {
     notes.push(
-      `レビューはビッドを妥当としましたが、同じコントラクトは${percent(a.share)}だけでした。相手のコールが卓によって違うこともあります。`,
+      `評価はビッドを妥当としましたが、同じコントラクトは${percent(a.share)}だけでした。相手のコールが卓によって違うこともあります。`,
     );
   }
   if (r.declarer && mine.contract && mine.tricks !== null) {
@@ -139,11 +131,11 @@ function disagreements(a: {
     const cards = doubted(review.play.map(gradeOfCard));
     if (same.players > 1 && !cards && review.play.length > 0 && better / same.players >= COMMON) {
       notes.push(
-        `レビューはプレイを妥当としましたが、同じコントラクトの${percent(better / same.players)}があなたより良い結果でした。`,
+        `評価はプレイを妥当としましたが、同じコントラクトの${percent(better / same.players)}があなたより良い結果でした。`,
       );
     } else if (same.players > 1 && cards && better === 0) {
       notes.push(
-        "レビューはプレイに疑問を付けましたが、同じコントラクトであなたより良い結果の人はいませんでした。",
+        "評価はプレイに疑問を付けましたが、同じコントラクトであなたより良い結果の人はいませんでした。",
       );
     }
   }
@@ -293,7 +285,7 @@ function DoubleDummy({ dd }: { dd: DdState }) {
   );
 }
 
-/** The button that has the board reviewed, and how far the review is. */
+/** The button that has Claude write about the board, and how far that is. */
 function RunReview({
   run,
   again,
@@ -301,55 +293,39 @@ function RunReview({
   allowed,
 }: {
   run: ReviewRun;
-  /** There is a review already. */
+  /** It has already. */
   again: boolean;
   reviewable: boolean;
   allowed: boolean;
 }) {
-  const [reread, setReread] = useState(false);
-  if (run.step) {
+  if (run.running) {
     return (
       <Group gap="sm" wrap="nowrap" aria-live="polite">
         <Loader size="sm" />
         <div>
           <Text fz="sm" fw={600}>
-            {stepText(run.step)}
+            Claudeがレビューを書いています
           </Text>
           <Text fz="xs" c="dimmed">
-            1分ほどかかります。この画面を開いたままにしてください。
+            1分ほどかかります。
           </Text>
         </div>
       </Group>
     );
   }
   if (!reviewable || !allowed) {
-    return again ? null : (
-      <Text fz="sm" c="dimmed">
-        {reviewable
-          ? "レビューは、今のところ管理者だけが使えます。"
-          : "ビッドかコントラクトの記録がないため、レビューできません。"}
-      </Text>
-    );
+    return null;
   }
   return (
     <Stack gap="sm" align="flex-start">
-      <Group>
-        <Button
-          size={again ? "xs" : "sm"}
-          variant={again ? "default" : "filled"}
-          onClick={() => void run.start(reread)}
-        >
-          {again ? "もう一度レビュー" : "このボードをレビュー"}
-        </Button>
-        {again && (
-          <Checkbox
-            size="xs"
-            label="ビッドも読み直す"
-            checked={reread}
-            onChange={(e) => setReread(e.currentTarget.checked)}
-          />
-        )}
-      </Group>
+      <Button
+        size="xs"
+        variant="default"
+        leftSection={<IconMessagePlus size={15} />}
+        onClick={() => void run.start()}
+      >
+        {again ? "もう一度レビュー" : "Claudeにレビューしてもらう"}
+      </Button>
       {run.error && <Alert color="red">{run.error}</Alert>}
     </Stack>
   );
@@ -367,10 +343,17 @@ export function Overview({
   unit,
   dd,
   hideGrades,
+  computing,
   onGo,
 }: {
   replay: Replay;
-  saved: { review: Review; model: string; costUsd: number; updatedAt: string } | null;
+  saved: {
+    review: Review;
+    written: boolean;
+    model: string;
+    costUsd: number;
+    updatedAt: string;
+  } | null;
   run: ReviewRun;
   reviewable: boolean;
   allowed: boolean;
@@ -382,6 +365,8 @@ export function Overview({
   dd: DdState;
   /** The user wants to answer first: do not give the decisions away. */
   hideGrades: boolean;
+  /** Boards are being computed. */
+  computing: boolean;
   onGo: (key: DecisionKey) => void;
 }) {
   const review = saved?.review ?? null;
@@ -394,7 +379,7 @@ export function Overview({
           もう一度、最初から考えます
         </Title>
         <Text fz="sm" c="dimmed">
-          あなたの番でカードを選ぶと、評価とレビューが出ます。
+          あなたの番でカードを選ぶと、評価と理由が出ます。
         </Text>
         {first && <Button onClick={() => onGo(first.key)}>はじめる</Button>}
       </Stack>
@@ -423,6 +408,9 @@ export function Overview({
           </Group>
           <Turning review={review} onGo={onGo} />
           <SummaryText of={review.summary} rules={cites} />
+          {!saved?.written && (
+            <RunReview run={run} again={false} reviewable={reviewable} allowed={allowed} />
+          )}
           {review.lessons.length > 0 && (
             <div>
               <Title order={3} fz="sm" mb={6}>
@@ -435,9 +423,18 @@ export function Overview({
       ) : (
         <>
           <Title order={2} fz="xl">
-            まだレビューしていません
+            {!reviewable
+              ? "評価できません"
+              : computing
+                ? "評価を計算しています"
+                : "まだ計算していません"}
           </Title>
-          <RunReview run={run} again={false} reviewable={reviewable} allowed={allowed} />
+          <Text fz="sm" c="dimmed">
+            {reviewable
+              ? "取り込むと自動で計算し、終わるとここに出ます。"
+              : "ビッドかコントラクトの記録がありません。"}
+          </Text>
+          {computing && <Loader size="sm" aria-label="計算中" />}
         </>
       )}
       <Folds
@@ -457,7 +454,7 @@ export function Overview({
             ),
           },
           { value: "dd", title: "ダブルダミー", body: <DoubleDummy dd={dd} /> },
-          saved && {
+          saved?.written && {
             value: "again",
             title: "レビューし直す",
             body: (

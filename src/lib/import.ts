@@ -2,6 +2,7 @@
 import { boards, matches, tournaments } from "@schema";
 import { and, db, eq } from "void/db";
 import { z } from "zod";
+import { enqueueTournament } from "./review/backlog";
 
 const seat = z.enum(["N", "E", "S", "W"]);
 const n = z.number().finite().nullable();
@@ -83,7 +84,10 @@ export const importBodySchema = z.object({
 
 const isPlayed = (b: { status: string }) => b.status !== "NO_CONTRACT_OR_PLAY";
 
-/** Insert or replace one tournament with its matches and boards. Returns "added" or "updated". */
+/**
+ * Inserts or replaces one tournament with its matches and boards, and has the boards computed.
+ * Returns "added" or "updated".
+ */
 export async function saveTournament(
   userId: string,
   t: TournamentInput,
@@ -148,6 +152,7 @@ export async function saveTournament(
   if (stmts.length > 0) {
     await db.batch([stmts[0], ...stmts.slice(1)]);
   }
+  await enqueueTournament(tournamentId);
   return existing[0] ? "updated" : "added";
 }
 

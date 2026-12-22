@@ -22,18 +22,6 @@ export function scoreText(scoring: ScoringKind, v: number | null, withUnit = tru
   return plus(v);
 }
 
-/**
- * Where a board's result lies between the worst and the best, 0 to 1 with an average one in the
- * middle: MP% as it is, IMPs up to ±10. Null when it says nothing (points, or no result).
- */
-export function standing(scoring: ScoringKind, v: number | null): number | null {
-  if (v === null || scoring === "RAW") {
-    return null;
-  }
-  const x = scoring === "MP" ? v / 100 : (v + 10) / 20;
-  return Math.min(1, Math.max(0, x));
-}
-
 export const rawText = (v: number | null) => (v === null ? "" : plus(v));
 
 export function rankText(rank: number | null, of: number | null): string {

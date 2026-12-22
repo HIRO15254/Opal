@@ -8,7 +8,7 @@ import type { Scored, Unit } from "../score";
 import { against, contractScore, isVulnerable } from "../score";
 import type { PlaySolver } from "./dd";
 import type { Certainty, Claim, Hand, Info, View } from "./info";
-import { CONFIDENCE, fits, handHcp } from "./info";
+import { CONFIDENCE, fits, handHcp, loosened } from "./info";
 import type { Agreement } from "./leads";
 import { ORDER } from "./leads";
 
@@ -156,8 +156,8 @@ export interface Drawn {
 
 /**
  * Draws deals of the unseen cards to the hidden hands, as many as asked for at each call. Each
- * claim is taken as true with its confidence and deals are redrawn until they fit the claims
- * taken as true; cards seen always hold. `loose` counts the deals drawn after the claims were
+ * claim is taken as true with its confidence, otherwise as nearly true (loosened), and deals are
+ * redrawn until they fit; cards seen always hold. `loose` counts the deals drawn after the claims were
  * given up.
  */
 export function drawer(
@@ -180,7 +180,9 @@ export function drawer(
   });
   const about = claims.flatMap((claim) => {
     const i = view.hidden.findIndex((h) => h.seat === claim.seat);
-    return i >= 0 && view.claims.includes(claim.id) ? [{ i, claim }] : [];
+    return i >= 0 && view.claims.includes(claim.id)
+      ? [{ i, claim, loose: loosened(claim.shows) }]
+      : [];
   });
   const owners = view.hidden.flatMap((h, i) => Array.from({ length: h.left }, () => i));
 
@@ -216,11 +218,16 @@ export function drawer(
     let loose = 0;
     while (drawn.length < deals) {
       const strict = tries < MAX_TRIES;
-      const on = strict ? about.filter((x) => rand() < confidence[x.claim.certainty]) : [];
+      const on = strict
+        ? about.map((x) => ({
+            i: x.i,
+            shows: rand() < confidence[x.claim.certainty] ? x.claim.shows : x.loose,
+          }))
+        : [];
       for (let k = 0; k < PER_BELIEF; k++) {
         tries++;
         const hands = attempt();
-        if (hands && on.every((x) => fits(hands[x.i].dealt, x.claim.shows))) {
+        if (hands && on.every((x) => fits(hands[x.i].dealt, x.shows))) {
           drawn.push(hands);
           loose += strict ? 0 : 1;
           break;
@@ -230,6 +237,12 @@ export function drawer(
     return { drawn, loose };
   };
 }
+
+/**
+ * Called between the deals: the server lets other requests have a turn, and its clock only moves on
+ * when it does.
+ */
+export type Pause = () => Promise<void>;
 
 /** The cards still held, the current trick and who led it. */
 interface Position {
@@ -503,14 +516,15 @@ function scorer(info: Pick<Info, "contract" | "declarer" | "declaring" | "vulner
       : -contractScore(info.contract, vulnerable, 13 - won);
 }
 
-function oddsAt(
+async function oddsAt(
   solver: PlaySolver,
   info: Info,
   view: View,
   unit: Scored,
   deals: number,
   confidence: Record<Certainty, number>,
-): Odds {
+  pause: Pause | undefined,
+): Promise<Odds> {
   const more = drawer(view, info.claims, confidence, mulberry(hash(`${info.key}#${view.n}`)));
   const trump = info.contract.strain === "NT" ? null : info.contract.strain;
   const need = info.declaring ? info.contract.level + 6 : 8 - info.contract.level;
@@ -523,10 +537,11 @@ function oddsAt(
   // Per card: the user's side's tricks on each deal drawn.
   const per = new Map<string, Array<number>>();
   let loose = 0;
-  const grow = (batch: number) => {
+  const grow = async (batch: number) => {
     const next = more(batch);
     loose += next.loose;
     for (const hands of next.drawn) {
+      await pause?.();
       const all: Record<Seat, Hand> = { N: empty(), E: empty(), S: empty(), W: empty() };
       for (const v of view.visible) {
         all[v.seat] = v.hand;
@@ -547,14 +562,14 @@ function oddsAt(
     return rankCards(per, unit, score, need);
   };
   // More deals are drawn while the sampling error leaves the played card's verdict open.
-  let ranked = grow(deals);
+  let ranked = await grow(deals);
   let mine = ranked.options.find((o) => o.card === played);
   while (
     mine &&
     drawn.length < deals * MAX_GROWTH &&
     levelOf(mine.loss, BANDS[unit]) !== levelOf(mine.sure, BANDS[unit])
   ) {
-    ranked = grow(drawn.length);
+    ranked = await grow(drawn.length);
     mine = ranked.options.find((o) => o.card === played);
   }
 
@@ -612,20 +627,21 @@ function oddsAt(
  * Odds for every decision of the user in the play, by card number, at the board's scoring.
  * `confidence` is the chance that a claim of each kind holds.
  */
-export function analyseOdds(
+export async function analyseOdds(
   solver: PlaySolver,
   info: Info,
   unit: Scored,
   deals = 200,
   confidence = CONFIDENCE,
-): Map<number, Odds> {
+  pause?: Pause,
+): Promise<Map<number, Odds>> {
   // With dummy still hidden (the user's opening lead) a deal takes about ten times as long.
-  return new Map(
-    info.views.map((v) => [
-      v.n,
-      oddsAt(solver, info, v, unit, v.hidden.length > 2 ? Math.ceil(deals / 4) : deals, confidence),
-    ]),
-  );
+  const found = new Map<number, Odds>();
+  for (const v of info.views) {
+    const n = v.hidden.length > 2 ? Math.ceil(deals / 4) : deals;
+    found.set(v.n, await oddsAt(solver, info, v, unit, n, confidence, pause));
+  }
+  return found;
 }
 
 /**

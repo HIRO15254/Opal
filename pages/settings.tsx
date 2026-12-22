@@ -44,7 +44,7 @@ export default function SettingsPage({
       </Block>
       {claudeUsage && (
         <Block
-          title="レビューの費用"
+          title="Claudeのレビューの費用"
           note={`推定額です。上限は月 ${usdText(MONTHLY_BUDGET_USD)}。`}
         >
           {claudeUsage.length === 0 ? (

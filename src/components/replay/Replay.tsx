@@ -18,6 +18,7 @@ import { unitOf } from "../../lib/score";
 import { BoardList } from "../BoardList";
 import { BoardStrip, boardHref } from "../BoardStrip";
 import { PlayedText } from "../cards";
+import { useChecks } from "../Checks";
 import { Fact, Facts } from "../Fact";
 import { ProseOf } from "../Prose";
 import { TagButton, TagsOf } from "../tags";
@@ -58,7 +59,8 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
   // The details open beside a moment; the other cards are what one looks at first.
   const [folds, setFolds] = useState(["options"]);
 
-  const run = useReviewRun({ id: b.id, board: b, hero, scoring: t.scoring });
+  const run = useReviewRun(b.id);
+  const left = useChecks();
   const lab = useLab({ id: b.id, board: b, hero, scoring: t.scoring, source: props.lab });
   const cards = r.moments.flatMap((m) => (m.kind === "card" ? [m] : []));
   const dds = useDds({
@@ -76,7 +78,9 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
   });
 
   const grades = new Map<DecisionKey, Grade>([
-    ...(review?.bidding ?? []).map((x) => [`call:${x.call}`, gradeOfCall(x)] as const),
+    ...(review?.bidding ?? []).flatMap((x) =>
+      x.unread ? [] : [[`call:${x.call}`, gradeOfCall(x)] as const],
+    ),
     ...(review?.play ?? []).map((x) => [`card:${x.card}`, gradeOfCard(x)] as const),
   ]);
   const gradeOf = (key: DecisionKey) => grades.get(key) ?? null;
@@ -333,6 +337,7 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
                 unit={unitOf(t.scoring)}
                 dd={dds}
                 hideGrades={thinking}
+                computing={left > 0}
                 onGo={go}
               />
             )}

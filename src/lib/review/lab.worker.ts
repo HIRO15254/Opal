@@ -1,18 +1,16 @@
-// The review's Web Worker: the double dummy facts of a board, and the odds of one decision from
-// the claims the page sends. Used by the board review and the solver lab. Browser only.
+// The solver lab's Web Worker: the double dummy facts of a board, and the odds of one decision from
+// the claims the page sends. Browser only.
 import { Dds, loadDds } from "bridge-dds";
 import type { Seat } from "../bridge";
 import { parseContract, parsePlay, toSeatOrNull } from "../bridge";
 import { analysePlay } from "./dd";
 import type { Scored } from "../score";
-import type { Alternative, Certainty, Info, ReadCard, ReviewBoard } from "./info";
+import type { Certainty, Info, ReadCard, ReviewBoard } from "./info";
 import { buildInfo } from "./info";
 import type { Odds } from "./odds";
 import { analyseOdds } from "./odds";
-import type { Sim } from "./sim";
-import { simulate } from "./sim";
 
-/** What the odds and the simulations are drawn and counted with. */
+/** What the odds are drawn and counted with. */
 export interface Drawing {
   /** The board's scoring. */
   unit: Scored;
@@ -28,23 +26,12 @@ export type LabRequest =
       /** The board with the claims to use and, as its only view, the decision to solve. */
       info: Info;
       drawing: Drawing;
-    }
-  | {
-      id: number;
-      op: "sim";
-      info: Info;
-      /** The user's call and the contracts another call there would have led to. */
-      call: number;
-      options: Array<Alternative>;
-      drawing: Drawing;
     };
 
 export type LabResponse =
   /** `info` is null when the board has no contract or no auction. */
   | { id: number; ok: true; op: "open"; info: Info | null }
   | { id: number; ok: true; op: "odds"; odds: Odds; ms: number }
-  /** `sim` is null when no alternative differs from the contract reached. */
-  | { id: number; ok: true; op: "sim"; sim: Sim | null }
   | { id: number; ok: false; error: string };
 
 let ddsPromise: Promise<Dds> | null = null;
@@ -71,12 +58,8 @@ async function answer(req: LabRequest): Promise<LabResponse> {
       return { id: req.id, ok: true, op: "open", info };
     }
     const { unit, deals, confidence } = req.drawing;
-    if (req.op === "sim") {
-      const sim = simulate(dds, req.info, req, unit, deals, confidence);
-      return { id: req.id, ok: true, op: "sim", sim };
-    }
     const start = performance.now();
-    const [odds] = analyseOdds(dds, req.info, unit, deals, confidence).values();
+    const [odds] = (await analyseOdds(dds, req.info, unit, deals, confidence)).values();
     return odds
       ? { id: req.id, ok: true, op: "odds", odds, ms: performance.now() - start }
       : { id: req.id, ok: false, error: "No decision to solve" };

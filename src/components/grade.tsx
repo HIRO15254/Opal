@@ -6,18 +6,22 @@ import { GRADES } from "../lib/review/grade";
 import { GRADE_LABEL, GRADE_MARK } from "../lib/review/words";
 import classes from "./grade.module.css";
 
-export const gradeColor = (grade: Grade) => `var(--o-${grade})`;
-
-/** Mantine's palettes behind the same colours, for tinted badges. */
+/** One palette a grade, from green to red by way of gray. */
 const PALETTE: Record<Grade, string> = {
   good: "teal",
   best: "green",
-  fine: "green",
+  fine: "lime",
   close: "gray",
   questionable: "yellow",
   mistake: "orange",
   blunder: "red",
 };
+
+/** A grade's colour in one of Mantine's roles (styles.css). */
+export const gradeColor = (
+  grade: Grade,
+  role: "filled" | "contrast" | "light" | "light-color" = "filled",
+) => `var(--mantine-color-${PALETTE[grade]}-${role})`;
 
 const vars = (v: Record<`--${string}`, string>): CSSProperties => v;
 
@@ -25,11 +29,14 @@ export function GradeMark({ grade, size = 20 }: { grade: Grade; size?: number })
   return (
     <span
       className={classes.mark}
-      data-grade={grade}
       role="img"
       aria-label={GRADE_LABEL[grade]}
       title={GRADE_LABEL[grade]}
-      style={vars({ "--size": `${size}px`, "--mark": gradeColor(grade) })}
+      style={vars({
+        "--size": `${size}px`,
+        "--mark": gradeColor(grade),
+        "--on": gradeColor(grade, "contrast"),
+      })}
     >
       {GRADE_MARK[grade]}
     </span>

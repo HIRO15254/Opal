@@ -81,7 +81,6 @@ const COLOR: Record<TagColor, string> = {
   violet: "紫",
   pink: "ピンク",
 };
-const shade = (color: TagColor) => `var(--mantine-color-${color}-${color === "yellow" ? 7 : 6})`;
 const vars = (v: Record<`--${string}`, string>): CSSProperties => v;
 
 export function TagMark({
@@ -98,7 +97,11 @@ export function TagMark({
       role="img"
       aria-label={tag.name}
       title={tag.name}
-      style={vars({ "--size": `${size}px`, "--tag": shade(tag.color) })}
+      style={vars({
+        "--size": `${size}px`,
+        "--tag": `var(--mantine-color-${tag.color}-filled)`,
+        "--on": `var(--mantine-color-${tag.color}-contrast)`,
+      })}
     >
       <I size={size * 0.68} aria-hidden />
     </span>
@@ -214,7 +217,10 @@ export function TagForm({
         <div className={classes.choices}>
           {TAG_COLORS.map((c) => (
             <Choice key={c} label={COLOR[c]} on={c === color} onPick={() => setColor(c)}>
-              <span className={classes.swatch} style={vars({ "--tag": shade(c) })} />
+              <span
+                className={classes.swatch}
+                style={vars({ "--tag": `var(--mantine-color-${c}-filled)` })}
+              />
             </Choice>
           ))}
         </div>

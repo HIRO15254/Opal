@@ -1,10 +1,10 @@
 import { Box, Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { IconCalendar, IconCoin, IconDownload, IconScale, IconUsers } from "@tabler/icons-react";
 import { BatchReview } from "../../src/components/BatchReview";
+import { ChecksLeft, useChecks } from "../../src/components/Checks";
 import { BoardList, BoardListKey } from "../../src/components/BoardList";
 import { Fact, Facts } from "../../src/components/Fact";
 import { KindSign } from "../../src/components/KindSign";
-import { Luck } from "../../src/components/Luck";
 import { MatchEnd, Stages } from "../../src/components/Session";
 import { TagButton, TagsOf } from "../../src/components/tags";
 import { Block, Page } from "../../src/components/ui";
@@ -40,15 +40,14 @@ export default function SessionPage({
   const knockout = t.kind === "KNOCKOUT";
   // A knockout board is scored against the other table, the others against the field.
   const scoring = knockout ? "IMP" : toScoring(t.scoring);
-  const played = boards.filter((b) => b.played);
   const last = matches.at(-1);
   // Its name among the parts of its event.
   const part =
     parts.length > 0 ? partNames(parts)[parts.findIndex((p) => p.id === t.id)] : partNames([t])[0];
   const hero = toSeat(t.heroSeat, "S");
-  const reviewed = played.filter((b) => b.review).length;
-  const reviews = useReviews({ hero, scoring: t.scoring });
-  // Where a review can be had of a board in the list.
+  const left = useChecks();
+  const reviews = useReviews();
+  // Where Claude's review can be had of a board in the list.
   const review = batch &&
     batch.leftUsd > 0 && { ...reviews, pending: batch.pending, perBoardUsd: batch.perBoardUsd };
 
@@ -102,6 +101,7 @@ export default function SessionPage({
       >
         <Group gap="xs">
           <TagButton on={{ tournament: t.id }} name={tournamentName(t)} />
+          <ChecksLeft left={left} />
         </Group>
 
         {parts.length > 0 && (
@@ -117,15 +117,6 @@ export default function SessionPage({
             perBoardUsd={batch.perBoardUsd}
             leftUsd={batch.leftUsd}
           />
-        )}
-
-        {scoring !== "RAW" && reviewed > 0 && (
-          <Block
-            title="判断と結果"
-            note={`左上は判断が良くても結果が悪かったボード、右下はミスがあっても結果が良かったボードです。${reviewed < played.length ? `未レビューの${played.length - reviewed}ボードは含みません。` : ""}`}
-          >
-            <Luck boards={played} scoring={scoring} />
-          </Block>
         )}
 
         {knockout ? (

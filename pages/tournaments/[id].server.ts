@@ -50,7 +50,7 @@ export const loader = defineHandler(async (c) => {
     db
       .select({ perBoard: avg(boardReviews.costUsd) })
       .from(boardReviews)
-      .where(and(eq(boardReviews.userId, user.id), isNotNull(boardReviews.review))),
+      .where(and(eq(boardReviews.userId, user.id), isNotNull(boardReviews.sheet))),
     allowed ? spentThisMonth() : 0,
     readTagging(user.id),
   ]);
@@ -75,25 +75,12 @@ export const loader = defineHandler(async (c) => {
     matches: ms,
     boards: bs.map((b, i) => rowOf(b, marks[i])),
     tagging,
-    // What a batch review needs: the boards that can be reviewed and are not yet, and the budget.
+    // What a batch review needs: the boards Claude can write about and has not, and the budget.
     batch: allowed
       ? {
           pending: bs.flatMap((b, i) =>
-            !marks[i].review && isReviewable(b)
-              ? [
-                  {
-                    id: b.id,
-                    board: {
-                      boardNo: b.boardNo,
-                      vulnerable: b.vulnerable,
-                      deal: b.deal,
-                      declarer: b.declarer,
-                      contract: b.contract,
-                      auction: b.auction,
-                      play: b.play,
-                    },
-                  },
-                ]
+            marks[i].review && !marks[i].written && isReviewable(b)
+              ? [{ id: b.id, boardNo: b.boardNo }]
               : [],
           ),
           /** What a review has cost on average, for the estimate; null before the first one. */

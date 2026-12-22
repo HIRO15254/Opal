@@ -89,6 +89,34 @@ export function resultText(c: Contract | null, tricks: number | null): string {
   return d === 0 ? "=" : d > 0 ? `+${d}` : `−${-d}`;
 }
 
+/** Where a bid stands among all of them: 1C lowest, 7NT highest. */
+export const bidRank = (c: Contract) => c.level * STRAINS.length - STRAINS.indexOf(c.strain);
+
+/**
+ * Whether `seat` may make a call ("1NT", "X", "XX", "Pass") after `before`: a bid is higher than
+ * the last one, only the opponents' bid is doubled, and only their double redoubled.
+ */
+export function isLegalCall(
+  before: Array<{ seat: Seat; text: string }>,
+  seat: Seat,
+  text: string,
+): boolean {
+  if (text === "Pass") {
+    return true;
+  }
+  const last = before.filter((c) => c.text !== "Pass").at(-1);
+  if (text === "X" || text === "XX") {
+    return (
+      last !== undefined &&
+      !sameSide(last.seat, seat) &&
+      (text === "XX" ? last.text === "X" : parseContract(last.text) !== null)
+    );
+  }
+  const bid = parseContract(text);
+  const standing = before.flatMap((c) => parseContract(c.text) ?? []).at(-1);
+  return bid !== null && (!standing || bidRank(bid) > bidRank(standing));
+}
+
 export type Call =
   | { kind: "bid"; level: number; strain: Strain }
   | { kind: "pass" }

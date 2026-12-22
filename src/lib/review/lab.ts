@@ -1,11 +1,10 @@
-// The page's side of the review worker. One worker serves a board for as long as it is needed,
-// so the solver loads once. Browser only: start it from an effect or a handler.
+// The page's side of the solver lab's worker. A worker is kept for as long as it is needed, so the solver
+// loads once. Browser only: start it from an effect or a handler.
 import type { Seat } from "../bridge";
 import type { Scored } from "../score";
-import type { Alternative, Claim, Info, ReadCard, ReviewBoard, Shows } from "./info";
+import type { Claim, Info, ReadCard, ReviewBoard, Shows } from "./info";
 import type { Drawing, LabRequest, LabResponse } from "./lab.worker";
 import type { Odds } from "./odds";
-import type { Sim } from "./sim";
 
 /** Deals drawn for each decision, how often each kind of claim holds, and the verdict bands. */
 export interface LabSettings {
@@ -52,11 +51,6 @@ export interface Lab {
   open(board: ReviewBoard, hero: Seat, read: Array<ReadCard>): Promise<Info | null>;
   /** The odds of the only view of `info`, from the claims of `info`. */
   odds(info: Info, drawing: Drawing): Promise<{ odds: Odds; ms: number }>;
-  /**
-   * The contract reached against the contracts that `options`, alternatives to the user's call
-   * `call`, lead to; null when none of them differs from it.
-   */
-  sim(info: Info, call: number, options: Array<Alternative>, drawing: Drawing): Promise<Sim | null>;
   close(): void;
 }
 
@@ -105,13 +99,6 @@ export function startLab(): Lab {
         throw new Error("ソルバーから想定外の応答がありました");
       }
       return { odds: r.odds, ms: r.ms };
-    },
-    async sim(info, n, options, drawing) {
-      const r = await call({ id: ++seq, op: "sim", info, call: n, options, drawing });
-      if (r.op !== "sim") {
-        throw new Error("ソルバーから想定外の応答がありました");
-      }
-      return r.sim;
     },
     close: () => worker.terminate(),
   };

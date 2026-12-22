@@ -1,10 +1,12 @@
 import { userTable } from "@auth-schema";
 import { sql } from "void/db";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "void/schema-d1";
-import type { Alternative, Claim, ReadCard } from "../src/lib/review/info";
+import type { Claim, ReadCard } from "../src/lib/review/info";
+import type { Tally } from "../src/lib/review/grade";
 import type { SavedLab } from "../src/lib/review/lab";
 import type { Odds } from "../src/lib/review/odds";
 import type { DecisionKey, Review } from "../src/lib/review/prompt";
+import type { Solved } from "../src/lib/review/solved";
 import type { TagColor, TagIcon } from "../src/lib/tag-looks";
 
 // Tournament → match (knockout rounds; empty for other kinds) → board.
@@ -158,8 +160,9 @@ export const claudeUsage = sqliteTable(
   ],
 );
 
-// Claude's review of a board as the user played it. Keyed by what was played, not by the board's
-// row: re-importing a tournament replaces its rows, and the review still fits the same play.
+// The verdicts on a board as the user played it, computed after the import, and Claude's words on them
+// once asked for. Keyed by what was played, not by the board's row: re-importing a tournament
+// replaces its rows, and the review still fits the same play.
 export const boardReviews = sqliteTable(
   "board_reviews",
   {
@@ -168,15 +171,18 @@ export const boardReviews = sqliteTable(
       .notNull()
       .references(() => userTable.id, { onDelete: "cascade" }),
     boardKey: text("board_key").notNull(), // SHA-256 of the deal, the auction, the play and the user's seat
-    // What each call shows, as Claude read it. Kept, so that reviewing again starts from the same claims.
+    // What each call shows by the systems (review/system.ts); as Claude read it in older reviews.
     reading: text("reading", { mode: "json" }).$type<Array<ReadCard>>().notNull(),
-    // The contracts other calls of the user would have led to, named with the reading. Null for
-    // readings from before they were named: such an auction is read again when it is reviewed.
-    alternatives: text("alternatives", { mode: "json" }).$type<Array<Alternative>>(),
-    review: text("review", { mode: "json" }).$type<Review>(), // null until the review is written
+    // No longer written: what Claude named to compare calls with before the systems did.
+    alternatives: text("alternatives", { mode: "json" }).$type<Array<unknown>>(),
+    review: text("review", { mode: "json" }).$type<Review>(), // null in rows Claude's reading left unfinished
+    // The doubtful decisions counted (tallyOf), for the lists; null in older reviews.
+    tally: text("tally", { mode: "json" }).$type<Tally>(),
+    // The ENGINE the numbers were computed with (review/solved.ts); null in older reviews.
+    engine: integer("engine"),
     claims: text("claims", { mode: "json" }).$type<Array<Claim>>(), // the ledger the review cites by id
     // The sheet the review was written from, so that questions about it see what Claude saw. Null
-    // for reviews written before questions could be asked.
+    // where Claude has written none, and in reviews from before questions could be asked.
     sheet: text("sheet"),
     // The odds of each decision the review was written from, in the order of the play. The review
     // page's solver lab starts from them instead of solving again.
@@ -184,13 +190,34 @@ export const boardReviews = sqliteTable(
     // What the solver lab holds for the board: claims switched off or added, settings and the odds
     // last solved. Dropped with the review whenever the auction is read or the board reviewed again.
     lab: text("lab", { mode: "json" }).$type<SavedLab>(),
-    model: text("model").notNull(),
+    model: text("model").notNull(), // who wrote it: a Claude model, or AUTO (review/solved.ts)
     costUsd: real("cost_usd").notNull(), // estimated cost of every call made for this board
     updatedAt: text("updated_at")
       .notNull()
       .default(sql`(datetime('now'))`),
   },
   (t) => [uniqueIndex("board_reviews_user_key_idx").on(t.userId, t.boardKey)],
+);
+
+// Boards waiting for their verdicts or being computed (review/backlog.ts), with what there is so
+// far: a board can take longer than a Worker may run at a time. Gone once the verdicts are saved.
+export const boardWork = sqliteTable(
+  "board_work",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    boardKey: text("board_key").notNull(),
+    engine: integer("engine").notNull(),
+    solved: text("solved", { mode: "json" }).$type<Solved>(), // null before the first decision
+    // How often it was put in the queue without coming to an end.
+    tries: integer("tries").notNull().default(1),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (t) => [uniqueIndex("board_work_user_key_idx").on(t.userId, t.boardKey)],
 );
 
 // The user's questions about a decision of a review and Claude's answers. They belong to the

@@ -13,6 +13,8 @@ const { userIdForToken, saveTournament, listSourceIds } = vi.hoisted(() => ({
 vi.mock("../src/lib/api-tokens", () => ({ userIdForToken }));
 vi.mock("void/db", () => ({}));
 vi.mock("@schema", () => ({}));
+// The queue and the solver need the Worker.
+vi.mock("../src/lib/review/backlog", () => ({ enqueueTournament: vi.fn() }));
 vi.mock("../src/lib/import", async (importOriginal) => ({
   ...(await importOriginal<{ tournamentSchema: typeof tournamentSchema }>()),
   saveTournament,

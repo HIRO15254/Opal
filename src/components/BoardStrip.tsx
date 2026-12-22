@@ -4,14 +4,14 @@ import type { CSSProperties } from "react";
 import { routeUrl } from "void/routes";
 import type { ScoringKind } from "../lib/format";
 import { scoreText } from "../lib/format";
-import type { Grade } from "../lib/review/grade";
-import type { BoardMark, Tally } from "../lib/review/journal";
+import type { Grade, Tally } from "../lib/review/grade";
+import type { BoardMark } from "../lib/review/journal";
 import { GRADE_LABEL } from "../lib/review/words";
 import classes from "./BoardStrip.module.css";
 import { gradeColor } from "./grade";
 
-/** The worst a review found; "best" when it found nothing to doubt. */
-export const worstOf = (t: Tally): Grade =>
+/** The worst that was found; "best" when it found nothing to doubt. */
+const worstOf = (t: Tally): Grade =>
   t.blunder > 0
     ? "blunder"
     : t.mistake > 0
@@ -23,9 +23,15 @@ export const worstOf = (t: Tally): Grade =>
 export const boardHref = (id: number, at?: string) =>
   routeUrl("/boards/[id]", { params: { id: String(id) }, query: at ? { at } : {} });
 
-/** Sets --at, the colour a board is tinted with. */
-export const tint = (grade: Grade | null): CSSProperties & Record<`--${string}`, string> =>
-  grade ? { "--at": gradeColor(grade) } : {};
+/** Sets the colours of a board: --at in full, --at-light with --at-text on it. */
+const tint = (grade: Grade | null): CSSProperties & Record<`--${string}`, string> =>
+  grade
+    ? {
+        "--at": gradeColor(grade),
+        "--at-light": gradeColor(grade, "light"),
+        "--at-text": gradeColor(grade, "light-color"),
+      }
+    : {};
 
 /** The boards of a session side by side, each leading to its replay. */
 export function BoardStrip({
@@ -45,7 +51,7 @@ export function BoardStrip({
         const text = [
           `ボード${b.boardNo}`,
           b.played ? scoreText(scoring, b.score) : "未プレイ",
-          worst ? `最も悪い判断: ${GRADE_LABEL[worst]}` : b.played && "未レビュー",
+          worst ? `最も悪い判断: ${GRADE_LABEL[worst]}` : b.played && "未計算",
         ]
           .filter(Boolean)
           .join("、");

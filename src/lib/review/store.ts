@@ -1,11 +1,13 @@
-// Server only: the user's boards as the review reads them, and the saved readings, reviews and
-// solver lab state.
+// Server only: the user's boards as the review reads them, and the saved reviews and solver lab
+// state.
 import { boardReviews, boards, reviewQuestions, tournaments } from "@schema";
-import { and, asc, db, eq, sql } from "void/db";
-import type { Alternative, Claim, ReadCard, ReviewBoard } from "./info";
+import { and, asc, db, eq, isNull, or, sql } from "void/db";
+import { tallyOf } from "./grade";
+import type { Claim, ReadCard, ReviewBoard } from "./info";
 import type { SavedLab } from "./lab";
 import type { Odds } from "./odds";
 import type { DecisionKey, Review, Thread } from "./prompt";
+import { AUTO, ENGINE } from "./solved";
 
 export interface OwnedBoard {
   board: ReviewBoard;
@@ -70,71 +72,48 @@ export async function getSaved(userId: string, key: string) {
 const added = (costUsd: number) => sql`${boardReviews.costUsd} + ${costUsd}`;
 const now = sql`(datetime('now'))`;
 
-const dropQuestions = (userId: string, key: string) =>
-  db
-    .delete(reviewQuestions)
-    .where(and(eq(reviewQuestions.userId, userId), eq(reviewQuestions.boardKey, key)));
+/** What is saved with a review, whoever wrote it. */
+interface Numbers {
+  review: Review;
+  reading: Array<ReadCard>;
+  claims: Array<Claim>;
+  odds: Array<Odds>;
+}
 
-/**
- * Saves the reading of the auction. A review, the questions about it and a lab state from an
- * earlier reading are dropped.
- */
-export async function saveReading(
-  userId: string,
-  key: string,
-  v: { reading: Array<ReadCard>; alternatives: Array<Alternative>; model: string; costUsd: number },
-): Promise<void> {
+/** Saves the verdicts as computed. A review Claude wrote stays as it is. */
+export async function saveCheck(userId: string, key: string, v: Numbers): Promise<void> {
+  const set = { ...v, tally: tallyOf(v.review), sheet: null, model: AUTO, engine: ENGINE };
   await db
     .insert(boardReviews)
-    .values({ userId, boardKey: key, ...v })
+    .values({ userId, boardKey: key, costUsd: 0, ...set })
     .onConflictDoUpdate({
       target: [boardReviews.userId, boardReviews.boardKey],
-      set: {
-        reading: v.reading,
-        alternatives: v.alternatives,
-        review: null,
-        claims: null,
-        sheet: null,
-        odds: null,
-        lab: null,
-        model: v.model,
-        costUsd: added(v.costUsd),
-        updatedAt: now,
-      },
+      set: { ...set, lab: null, updatedAt: now },
+      setWhere: or(isNull(boardReviews.review), eq(boardReviews.model, AUTO)),
     });
-  await dropQuestions(userId, key);
 }
 
 /**
- * Saves the review, with the sheet and the odds it was written from, on the row its reading made.
- * The lab starts again from these odds; questions about an earlier review are dropped.
+ * Saves Claude's review with the sheet and the odds it was written from. The lab starts again from
+ * these odds; questions about an earlier review are dropped.
  */
 export async function saveReview(
   userId: string,
   key: string,
-  v: {
-    review: Review;
-    claims: Array<Claim>;
-    sheet: string;
-    odds: Array<Odds>;
-    model: string;
-    costUsd: number;
-  },
+  v: Numbers & { sheet: string; model: string; costUsd: number },
 ): Promise<void> {
+  const { costUsd, ...rest } = v;
+  const set = { ...rest, tally: tallyOf(v.review), engine: ENGINE };
   await db
-    .update(boardReviews)
-    .set({
-      review: v.review,
-      claims: v.claims,
-      sheet: v.sheet,
-      odds: v.odds,
-      lab: null,
-      model: v.model,
-      costUsd: added(v.costUsd),
-      updatedAt: now,
-    })
-    .where(and(eq(boardReviews.userId, userId), eq(boardReviews.boardKey, key)));
-  await dropQuestions(userId, key);
+    .insert(boardReviews)
+    .values({ userId, boardKey: key, costUsd, ...set })
+    .onConflictDoUpdate({
+      target: [boardReviews.userId, boardReviews.boardKey],
+      set: { ...set, lab: null, costUsd: added(costUsd), updatedAt: now },
+    });
+  await db
+    .delete(reviewQuestions)
+    .where(and(eq(reviewQuestions.userId, userId), eq(reviewQuestions.boardKey, key)));
 }
 
 /** The questions about the review written at `reviewedAt`, by decision, oldest first. */

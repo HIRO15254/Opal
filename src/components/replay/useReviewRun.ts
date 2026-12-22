@@ -1,44 +1,35 @@
 import { useRouter } from "@void/react";
 import { useState } from "react";
-import type { Seat } from "../../lib/bridge";
+import { fetch } from "void/client";
 import { errorText } from "../../lib/fetch-error";
-import type { ReviewBoard } from "../../lib/review/info";
-import { startLab } from "../../lib/review/lab";
-import type { Step } from "../../lib/review/pipeline";
-import { reviewBoard } from "../../lib/review/pipeline";
 import { awake } from "../../lib/wake-lock";
 
 export interface ReviewRun {
-  step: Step | null;
+  running: boolean;
   error: string | null;
-  /** `again`: read the auction again instead of reusing the saved reading. */
-  start: (again: boolean) => Promise<void>;
+  start: () => Promise<void>;
 }
 
-/** Runs the review of a board and refreshes the page when it is saved. */
-export function useReviewRun(a: {
-  id: number;
-  board: ReviewBoard;
-  hero: Seat;
-  scoring: string;
-}): ReviewRun {
+/** Has Claude write about a board and refreshes the page when it is saved. */
+export function useReviewRun(id: number): ReviewRun {
   const router = useRouter();
-  const [step, setStep] = useState<Step | null>(null);
+  const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return {
-    step,
+    running,
     error,
-    async start(again) {
+    async start() {
       setError(null);
-      const lab = startLab();
+      setRunning(true);
       try {
-        await awake(() => reviewBoard({ lab, ...a, again, onStep: setStep }));
-        await router.refresh();
+        await awake(async () => {
+          await fetch("/api/boards/[id]/review", { method: "POST", params: { id: String(id) } });
+          await router.refresh();
+        });
       } catch (error_) {
         setError(errorText(error_));
       } finally {
-        lab.close();
-        setStep(null);
+        setRunning(false);
       }
     },
   };

@@ -5,6 +5,7 @@ import {
   IconClock,
   IconCoins,
   IconGavel,
+  IconMessagePlus,
   IconShield,
   IconSword,
   IconTarget,
@@ -17,8 +18,9 @@ import { parseCard, parseContract, resultText, sameSide, toSeatOrNull } from "..
 import { usdText } from "../lib/claude-models";
 import type { ScoringKind } from "../lib/format";
 import { rawText, scoreText } from "../lib/format";
+import type { Tally } from "../lib/review/grade";
 import { DOUBTFUL_GRADES } from "../lib/review/grade";
-import type { BoardMark, Tally } from "../lib/review/journal";
+import type { BoardMark } from "../lib/review/journal";
 import classes from "./BoardList.module.css";
 import { boardHref } from "./BoardStrip";
 import { CardText, ContractText } from "./cards";
@@ -42,14 +44,14 @@ export interface BoardRow extends BoardMark {
 
 /** What lets a list have its boards reviewed. */
 interface ReviewIn extends Reviews {
-  /** The boards that can be reviewed and are not yet. */
+  /** The boards Claude can write about and has not yet. */
   pending: Array<Reviewable>;
   perBoardUsd: number | null;
 }
 
-/** The sign of a board without a review, which has it reviewed when pressed twice: it costs. */
+/** Stands where Claude has not written about a board, and has it do so when pressed twice: it costs. */
 function AskReview({ item, review: r }: { item: Reviewable; review: ReviewIn }) {
-  const no = item.board.boardNo;
+  const no = item.boardNo;
   if (r.running?.id === item.id) {
     return <Loader size={16} aria-label="レビュー中" />;
   }
@@ -60,12 +62,12 @@ function AskReview({ item, review: r }: { item: Reviewable; review: ReviewIn }) 
     <Popover position="top" withArrow shadow="md">
       <Popover.Target>
         <button type="button" className={classes.ask} aria-label={`ボード${no}をレビュー`}>
-          <IconCircleDashed size={17} stroke={1.8} aria-hidden />
+          <IconMessagePlus size={17} stroke={1.8} aria-hidden />
         </button>
       </Popover.Target>
       <Popover.Dropdown p="xs">
         <Button size="xs" onClick={() => r.add([item])}>
-          ボード{no}をレビュー
+          Claudeにレビューしてもらう
           {r.perBoardUsd !== null && `（約 ${usdText(r.perBoardUsd)}）`}
         </Button>
       </Popover.Dropdown>
@@ -73,10 +75,10 @@ function AskReview({ item, review: r }: { item: Reviewable; review: ReviewIn }) 
   );
 }
 
-/** What the review found, worst first, with how many of each. */
+/** What was found in the board, worst first, with how many of each. */
 function Found({ review }: { review: Tally | null }) {
   if (!review) {
-    return <Sign icon={IconCircleDashed} label="未レビュー" />;
+    return <Sign icon={IconCircleDashed} label="未計算" />;
   }
   const found = DOUBTFUL_GRADES.flatMap((g) =>
     (g === "blunder" || g === "mistake" || g === "questionable") && review[g] > 0
@@ -110,7 +112,7 @@ function Row({
   current: boolean;
   review: ReviewIn | null;
 }) {
-  const askable = b.review ? undefined : review?.pending.find((p) => p.id === b.id);
+  const askable = b.written ? undefined : review?.pending.find((p) => p.id === b.id);
   const declarer = toSeatOrNull(b.declarer);
   const lead = parseCard(b.lead ?? "");
   return (
@@ -126,9 +128,13 @@ function Row({
         {b.played &&
           declarer &&
           (sameSide(declarer, hero) ? (
-            <Sign icon={IconSword} label="自分たちがディクレアラー" color="var(--o-declaring)" />
+            <Sign
+              icon={IconSword}
+              label="自分たちがディクレアラー"
+              color="var(--mantine-color-grape-text)"
+            />
           ) : (
-            <Sign icon={IconShield} label="ディフェンス" color="var(--o-defending)" />
+            <Sign icon={IconShield} label="ディフェンス" color="var(--mantine-color-cyan-text)" />
           ))}
       </span>
       <span className={classes.contract}>
@@ -149,11 +155,8 @@ function Row({
         </span>
       )}
       <span className={classes.found}>
-        {review && askable ? (
-          <AskReview item={askable} review={review} />
-        ) : (
-          b.played && <Found review={b.review} />
-        )}
+        {b.played && <Found review={b.review} />}
+        {review && askable && <AskReview item={askable} review={review} />}
         <TagMarks on={{ board: b.id }} size={16} />
       </span>
       {!versus && (
@@ -246,13 +249,14 @@ export function BoardList({
 export const BoardListKey = () => (
   <Text component="div" fz="xs" c="dimmed">
     <Group gap="sm">
-      <Fact icon={IconSword} color="var(--o-declaring)">
+      <Fact icon={IconSword} color="var(--mantine-color-grape-text)">
         自分たちがディクレアラー
       </Fact>
-      <Fact icon={IconShield} color="var(--o-defending)">
+      <Fact icon={IconShield} color="var(--mantine-color-cyan-text)">
         ディフェンス
       </Fact>
-      <Fact icon={IconCircleDashed}>未レビュー</Fact>
+      <Fact icon={IconCircleDashed}>未計算</Fact>
+      <Fact icon={IconMessagePlus}>Claudeのレビューを付ける</Fact>
     </Group>
   </Text>
 );

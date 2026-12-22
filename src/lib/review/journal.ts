@@ -1,4 +1,4 @@
-// Server only: what the saved reviews say across boards. Which boards were reviewed and how badly
+// Server only: what the saved reviews say across boards. Which boards were judged and how badly
 // each went, and the decisions worth another look with the rules they come back to.
 import { boardReviews, boards, tournaments } from "@schema";
 import { and, asc, db, desc, eq, inArray, isNotNull, sql } from "void/db";
@@ -6,24 +6,18 @@ import { z } from "zod";
 import type { Seat } from "../bridge";
 import { parseContract, sameSide, toSeat, toSeatOrNull } from "../bridge";
 import { tournamentName } from "../format";
-import type { Grade } from "./grade";
-import { DOUBTFUL_GRADES, gradeOfCall, gradeOfCard } from "./grade";
+import type { Grade, Tally } from "./grade";
+import { DOUBTFUL_GRADES, gradeOfCall, gradeOfCard, tallyOf } from "./grade";
 import type { ReviewBoard } from "./info";
 import { listCalls } from "./info";
 import { FRAMEWORK, ruleById, SAYC } from "./knowledge";
 import { SEVERITIES, VERDICTS } from "./odds";
 import type { DecisionKey, Review } from "./prompt";
+import { AUTO } from "./solved";
 import { boardKey } from "./store";
 import { costOfCard } from "./words";
 
-/** How many doubtful decisions of each kind a review found. */
-export interface Tally {
-  blunder: number;
-  mistake: number;
-  questionable: number;
-}
-
-/** A board in a strip: its result, and what its review found; null when it has none. */
+/** A board in a strip: its result, and what was found in it; null until it is computed. */
 export interface BoardMark {
   id: number;
   boardNo: number;
@@ -33,6 +27,8 @@ export interface BoardMark {
   /** MP%, IMPs or points; at knockouts, IMPs against the other table. */
   score: number | null;
   review: Tally | null;
+  /** Claude has written about it. */
+  written: boolean;
 }
 
 /** What a board's result, its key and its mark are read from. */
@@ -90,19 +86,18 @@ const Cards = z.array(
   }),
 );
 
-function tally(grades: Array<Grade>): Tally {
-  const count = (g: Grade) => grades.filter((x) => x === g).length;
-  return {
-    blunder: count("blunder"),
-    mistake: count("mistake"),
-    questionable: count("questionable"),
-  };
-}
+type Found = Pick<BoardMark, "review" | "written">;
 
-/** What each reviewed board's review found, by board key; only `keys` when they are few. */
-async function tallies(userId: string, keys: Array<string>): Promise<Map<string, Tally>> {
+/** What was found in each board, by board key; only `keys` when they are few. */
+async function findings(userId: string, keys: Array<string>): Promise<Map<string, Found>> {
   const rows = await db
-    .select({ key: boardReviews.boardKey, bids, cards })
+    .select({
+      key: boardReviews.boardKey,
+      model: boardReviews.model,
+      tally: boardReviews.tally,
+      bids: sql<string | null>`case when ${boardReviews.tally} is null then ${bids} end`,
+      cards: sql<string | null>`case when ${boardReviews.tally} is null then ${cards} end`,
+    })
     .from(boardReviews)
     .where(
       and(
@@ -112,16 +107,22 @@ async function tallies(userId: string, keys: Array<string>): Promise<Map<string,
       ),
     );
   return new Map(
-    rows.map((r) => {
-      const calls = Bids.parse(JSON.parse(r.bids)).map(({ verdict, level }) =>
-        gradeOfCall({ verdict, stake: level ? { level, text: "" } : undefined }),
-      );
-      const play = Cards.parse(JSON.parse(r.cards)).map(({ unit, ...p }) =>
-        gradeOfCard({ ...p, unit: unit ?? undefined }),
-      );
-      return [r.key, tally([...calls, ...play])];
-    }),
+    rows.map((r) => [r.key, { review: r.tally ?? counted(r), written: r.model !== AUTO }]),
   );
+}
+
+/** The tally of a review from before it was kept beside it. */
+function counted(r: { bids: string | null; cards: string | null }): Tally {
+  return tallyOf({
+    bidding: Bids.parse(JSON.parse(r.bids ?? "[]")).map(({ verdict, level }) => ({
+      verdict,
+      stake: level ? { level, text: "" } : undefined,
+    })),
+    play: Cards.parse(JSON.parse(r.cards ?? "[]")).map(({ unit, ...p }) => ({
+      ...p,
+      unit: unit ?? undefined,
+    })),
+  });
 }
 
 /** A board as the list shows it (BoardList), from its columns and its mark. */
@@ -156,14 +157,15 @@ export async function markBoards(
   rows: Array<{ board: MarkRow; heroSeat: string; knockout: boolean }>,
 ): Promise<Array<BoardMark & { key: string }>> {
   const keys = await Promise.all(rows.map((r) => boardKey(r.board, r.heroSeat)));
-  const found = keys.length > 0 ? await tallies(userId, keys) : new Map<string, Tally>();
+  const found = keys.length > 0 ? await findings(userId, keys) : new Map<string, Found>();
   return rows.map(({ board: b, knockout }, i) => ({
     id: b.id,
     boardNo: b.boardNo,
     played: b.status !== "NO_CONTRACT_OR_PLAY",
     round: b.roundNumber,
     score: knockout ? b.impDelta : b.score,
-    review: found.get(keys[i]) ?? null,
+    review: found.get(keys[i])?.review ?? null,
+    written: found.get(keys[i])?.written ?? false,
     key: keys[i],
   }));
 }
@@ -224,7 +226,7 @@ export interface Doubt {
 }
 
 export interface Journal {
-  /** The reviews it is drawn from: the latest ones. */
+  /** The boards it is drawn from: the latest ones. */
   boards: number;
   decisions: number;
   /** The grades of every decision, by the part of the game. */
@@ -234,7 +236,7 @@ export interface Journal {
   rules: Array<{ id: string; title: string; body: string; count: number }>;
 }
 
-// Recent boards say how the user plays now; older reviews are left out.
+// Recent boards say how the user plays now; older ones are left out.
 const LATEST = 60;
 const RULES = 6;
 const PHASES: Array<Phase> = ["bidding", "lead", "declarer", "defence"];
@@ -254,15 +256,17 @@ interface Graded {
 function gradedOf(review: Review, declarer: Seat | null, hero: Seat): Array<Graded> {
   const declaring = declarer !== null && sameSide(declarer, hero);
   return [
-    ...review.bidding.map((b): Graded => ({
-      key: `call:${b.call}`,
-      phase: "bidding",
-      grade: gradeOfCall(b),
-      chosen: b.text,
-      indicated: [...new Set(b.indicated)],
-      cost: b.stake?.text ?? "",
-      rules: b.knowledge,
-    })),
+    ...review.bidding
+      .filter((b) => !b.unread)
+      .map((b): Graded => ({
+        key: `call:${b.call}`,
+        phase: "bidding",
+        grade: gradeOfCall(b),
+        chosen: b.text,
+        indicated: [...new Set(b.indicated)],
+        cost: b.stake?.text ?? "",
+        rules: b.knowledge,
+      })),
     ...review.play.map((p): Graded => ({
       key: `card:${p.card}`,
       phase: declaring ? "declarer" : p.card === 1 ? "lead" : "defence",
@@ -275,17 +279,8 @@ function gradedOf(review: Review, declarer: Seat | null, hero: Seat): Array<Grad
   ];
 }
 
-/** What the user's latest reviews add up to; null before the first one. */
+/** What the reviews of the user's latest boards add up to; null before the first one. */
 export async function readJournal(userId: string): Promise<Journal | null> {
-  const reviews = await db
-    .select({ key: boardReviews.boardKey, review: boardReviews.review })
-    .from(boardReviews)
-    .where(and(eq(boardReviews.userId, userId), isNotNull(boardReviews.review)))
-    .orderBy(desc(boardReviews.updatedAt))
-    .limit(LATEST);
-  if (reviews.length === 0) {
-    return null;
-  }
   const rows = await db
     .select({
       id: boards.id,
@@ -307,7 +302,22 @@ export async function readJournal(userId: string): Promise<Journal | null> {
     .innerJoin(tournaments, eq(boards.tournamentId, tournaments.id))
     .where(and(eq(tournaments.userId, userId), isNotNull(boards.auction)))
     .orderBy(desc(tournaments.date), desc(tournaments.id), asc(boards.boardNo));
-  const keys = await Promise.all(rows.map((r) => boardKey(r, r.heroSeat)));
+  const [keys, judged] = await Promise.all([
+    Promise.all(rows.map((r) => boardKey(r, r.heroSeat))),
+    db
+      .select({ key: boardReviews.boardKey })
+      .from(boardReviews)
+      .where(and(eq(boardReviews.userId, userId), isNotNull(boardReviews.review))),
+  ]);
+  const has = new Set(judged.map((r) => r.key));
+  const latest = [...new Set(keys.filter((k) => has.has(k)))].slice(0, LATEST);
+  if (latest.length === 0) {
+    return null;
+  }
+  const reviews = await db
+    .select({ key: boardReviews.boardKey, review: boardReviews.review })
+    .from(boardReviews)
+    .where(and(eq(boardReviews.userId, userId), inArray(boardReviews.boardKey, latest)));
   const byKey = new Map(reviews.map((r) => [r.key, r.review]));
 
   const phases = PHASES.map((phase): Journal["phases"][number] => ({

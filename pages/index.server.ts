@@ -1,7 +1,6 @@
 import type { InferProps } from "void";
 import { defineHandler, defineHead } from "void";
 import { getUser } from "void/auth";
-import { canReview } from "../src/lib/admin";
 import { eventMatches, groupEvents } from "../src/lib/events";
 import { LISTED } from "../src/lib/filters";
 import { listMarks, readJournal } from "../src/lib/review/journal";
@@ -29,7 +28,7 @@ export const loader = defineHandler(async () => {
     .filter((parts) => eventMatches(parts, LISTED))
     .slice(0, RECENT);
   return {
-    desk: { recent, journal, tagging, total: tournaments.length, allowed: canReview(user) },
+    desk: { recent, journal, tagging, total: tournaments.length },
   };
 });
 

@@ -12,20 +12,21 @@ import { ORDER } from "./leads";
 import type { Judged, Odds, Why } from "./odds";
 import { judge, sizeOf } from "./odds";
 import type { Sim } from "./sim";
+import { choiceAt } from "./sim";
 
 export interface ReviewInput {
   info: Info;
   scoring: string; // MP | IMP | RAW
   /** analyseOdds' result: one entry per decision of info.views, in order. */
   odds: Array<Odds>;
-  /** simulate's results for the calls of the user that have an alternative. */
+  /** simulateCall's results for the calls of the user with something to compare. */
   sims: Array<Sim>;
 }
 
 export interface BoardFacts {
   /**
    * `known`: ids of the claims the user had when making the call (the call's own included).
-   * `sim`: the contract reached against those another call there would have led to.
+   * `sim`: the call against the others that came into question.
    */
   calls: Array<FactCall & { known: Array<string>; sim: Sim | null }>;
   /** `judged` is set for the user's decisions: the verdict the odds give. */
@@ -49,7 +50,7 @@ const differs = (x: number, unit: Unit, worse: boolean) =>
     : `${worse ? "gives up" : "gains"} ${figure(x, unit)} ${unit === "imp" ? "IMPs" : "expected tricks"} on average`;
 
 const simRow = (x: Sim["played"]) =>
-  `${x.contract} by ${x.declarer}: makes ${percent(x.make)}, declarer takes ${x.tricks.toFixed(1)} tricks, the user's side scores ${Math.round(x.score)} on average`;
+  `${x.contract === "Pass" ? "mostly passed out" : `mostly ends in ${x.contract} by ${x.declarer}`}${x.share === undefined ? "" : ` (${percent(x.share)})`}${x.contract === "Pass" ? "" : `, which makes ${percent(x.make)}`}; the user's side scores ${Math.round(x.score)} on average`;
 
 const LOSS_HEAD: Record<Unit, string> = {
   imp: "IMPs it gives up on average against the best card",
@@ -118,13 +119,19 @@ export function buildFacts(a: ReviewInput): BoardFacts {
         lines.push(`    ${line(claim)}${own}`);
       }
     }
+    if (c.hero) {
+      const { want } = choiceAt(info, c.n);
+      if (want) {
+        lines.push(`    SYSTEM: ${want.call}${want.rule ? ` (${want.rule})` : ", by judgement"}`);
+      }
+    }
     const sim = a.sims.find((s) => s.call === c.n);
     if (c.hero && sim) {
       lines.push(
-        `    SIMULATION at this call, over ${sim.deals} deals drawn to fit the user's hand and the claims above it${sim.loose > 0 ? ` (${sim.loose} of them fit the hand only: the claims could not all hold)` : ""}, each final contract played double dummy:`,
+        `    SIMULATION at this call, over ${sim.deals} deals drawn to fit the user's hand and the claims above it${sim.loose > 0 ? ` (${sim.loose} of them fit the hand only: the claims could not all hold)` : ""}, the auction bid on after each call and the contract played double dummy:`,
         `      as bid (${c.text}) -> ${simRow(sim.played)}`,
         ...sim.options.map((o) => {
-          const versus = `against the contract reached it ${differs(Math.abs(o.gain), sim.unit, o.gain < 0)}`;
+          const versus = `against ${c.text} it ${differs(Math.abs(o.gain), sim.unit, o.gain < 0)}`;
           return `      ${o.bid} instead -> ${simRow(o)}; ${versus}${
             o.sure === 0
               ? ", which is within the sampling error: no clear difference"

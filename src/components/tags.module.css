@@ -6,7 +6,7 @@
   height: var(--size);
   border-radius: 28%;
   background: var(--tag);
-  color: var(--mantine-color-white);
+  color: var(--on);
   flex-shrink: 0;
 }
 .marks {

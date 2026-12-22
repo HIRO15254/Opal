@@ -57,25 +57,12 @@ export interface Claim {
   note: string;
 }
 
-/** A claim about one call, written by the agent that reads the auction. */
+/** A claim about one call: what the system says it shows (readCalls). */
 export interface ReadCard {
   call: number;
   shows: Shows;
   certainty: Claim["certainty"];
   note: string;
-}
-
-/**
- * A final contract the auction would have ended in had the user called differently, named by the
- * agent that reads the auction; the review sets it against the contract reached (simulate).
- */
-export interface Alternative {
-  /** The user's call it is an alternative to, and the call the user could have made instead. */
-  call: number;
-  bid: string;
-  /** The final contract that would follow, e.g. "4S" or "3HX", and who would declare it. */
-  contract: string;
-  declarer: Seat;
 }
 
 /** The board columns the review reads (a `boards` row or a parsed PBN board). */
@@ -187,6 +174,25 @@ export function fits(h: Hand, s: Shows): boolean {
   return !s.holding || s.holding.anyOf.includes(h[s.holding.suit]);
 }
 
+/**
+ * What still holds of a claim that is not kept: a player who strays from the system is a few points
+ * or a card off, not holding just anything.
+ */
+export function loosened(s: Shows): Shows {
+  const length: NonNullable<Shows["length"]> = {};
+  for (const u of SUITS) {
+    const r = s.length?.[u];
+    if (r) {
+      length[u] = [r[0] - 1, r[1] + 1];
+    }
+  }
+  return {
+    hcp: s.hcp && [s.hcp[0] - 3, s.hcp[1] + 3],
+    length,
+    either: s.either?.map(loosened),
+  };
+}
+
 const range = ([lo, hi]: [number, number], max: number, unit: string) =>
   lo === hi
     ? `${lo}${unit}`
@@ -275,7 +281,7 @@ function holdingsFor(rank: string, others: Array<string>, picks: (holding: strin
 
 /**
  * Null when the board has no hands, no contract or no auction: nothing to review.
- * `read` are the agent's claims about the calls; claims from the play are added here.
+ * `read` are the claims about the calls; claims from the play are added here.
  */
 export function buildInfo(a: {
   board: ReviewBoard;

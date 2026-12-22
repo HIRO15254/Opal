@@ -21,6 +21,8 @@ export default defineConfig({
   },
   worker: {
     compatibility_date: "2026-03-24",
+    // ボードの評価（queues/boards.ts）は1回に最長5分の CPU を使う。Workers の有料プランが必要。
+    limits: { cpu_ms: 300_000 },
   },
   cloudflare: {
     name: "opal",

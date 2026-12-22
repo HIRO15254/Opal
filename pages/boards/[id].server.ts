@@ -7,6 +7,7 @@ import { and, asc, db, eq } from "void/db";
 import { canReview } from "../../src/lib/admin";
 import { isReviewable, markBoards, ROW_COLUMNS, rowOf } from "../../src/lib/review/journal";
 import type { DecisionKey } from "../../src/lib/review/prompt";
+import { AUTO } from "../../src/lib/review/solved";
 import { boardKey, getSaved, listThreads } from "../../src/lib/review/store";
 import { readTagging } from "../../src/lib/tags";
 
@@ -78,6 +79,8 @@ export const loader = defineHandler(async (c) => {
           /** Questions need the sheet the review was written from. */
           askable: saved.sheet !== null,
           threads,
+          /** Claude wrote it; otherwise it is computed. */
+          written: saved.model !== AUTO,
           model: saved.model,
           costUsd: saved.costUsd,
           updatedAt: saved.updatedAt,

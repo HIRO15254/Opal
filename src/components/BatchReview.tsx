@@ -1,6 +1,5 @@
 import { Alert, Button, Group, Progress, Stack, Text } from "@mantine/core";
 import { usdText } from "../lib/claude-models";
-import { stepText } from "./replay/Overview";
 import { Block } from "./ui";
 import type { Reviewable, Reviews } from "./useReviews";
 
@@ -26,7 +25,7 @@ export function BatchReview({
       {running ? (
         <Block
           title={`ボード${running.boardNo}をレビュー中${total > 1 ? `（${r.done + 1} / ${total}）` : ""}`}
-          note={`${stepText(running.step)}。終わるまでこの画面を開いたままにしてください。`}
+          note="1ボード1分ほどです。終わるまでこの画面を開いたままにしてください。"
           right={
             r.waiting.length > 0 || r.ending ? (
               <Button size="xs" variant="default" disabled={r.ending} onClick={r.stop}>
@@ -42,7 +41,7 @@ export function BatchReview({
           <Block>
             <Group justify="space-between">
               <div>
-                <Text fw={600}>未レビューが{pending.length}ボードあります</Text>
+                <Text fw={600}>Claudeのレビューがないボードが{pending.length}つあります</Text>
                 <Text fz="sm" c="dimmed">
                   1ボード1分ほど
                   {perBoardUsd !== null && `・約 ${usdText(perBoardUsd * pending.length)}`}

@@ -8,6 +8,7 @@ import {
 } from "@tabler/icons-react";
 import { Link, useRouter } from "@void/react";
 import { routeUrl } from "void/routes";
+import { ChecksLeft, useChecks } from "../../src/components/Checks";
 import { Sessions } from "../../src/components/Session";
 import { Fact } from "../../src/components/Fact";
 import { TagLink, TagsOf } from "../../src/components/tags";
@@ -27,6 +28,7 @@ const monthOf = (parts: Props["events"][number]) => monthText((parts.at(-1) ?? p
 
 export default function RecordsPage({ filter, tagging, total, events }: Props) {
   const router = useRouter();
+  const left = useChecks();
   const months = [...new Set(events.map(monthOf))];
   return (
     <TagsOf value={tagging}>
@@ -74,6 +76,7 @@ export default function RecordsPage({ filter, tagging, total, events }: Props) {
             })}
           </SimpleGrid>
         )}
+        <ChecksLeft left={left} />
         {tagging.tags.length > 0 && (
           <Group gap={6}>
             {tagging.tags.map((t) => (

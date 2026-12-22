@@ -1,22 +1,17 @@
 import { useRouter } from "@void/react";
 import { useEffect, useRef, useState } from "react";
-import { FetchError } from "void/client";
-import type { Seat } from "../lib/bridge";
+import { fetch, FetchError } from "void/client";
 import { errorText } from "../lib/fetch-error";
-import type { ReviewBoard } from "../lib/review/info";
-import { startLab } from "../lib/review/lab";
-import type { Step } from "../lib/review/pipeline";
-import { reviewBoard } from "../lib/review/pipeline";
 import { awake } from "../lib/wake-lock";
 
 export interface Reviewable {
   id: number;
-  board: ReviewBoard;
+  boardNo: number;
 }
 
 export interface Reviews {
   /** The board being reviewed now. */
-  running: { id: number; boardNo: number; step: Step } | null;
+  running: Reviewable | null;
   /** The ones after it. */
   waiting: Array<Reviewable>;
   /** Boards finished in this run, failed ones included. */
@@ -31,11 +26,11 @@ export interface Reviews {
 }
 
 /**
- * Reviews boards one after another, whether asked for singly or all together. The odds are
- * computed in this page's Web Worker, so the page has to stay open. A board that fails is listed
- * and the next one starts; a spent budget stops the run.
+ * Has Claude review boards one after another, whether asked for singly or all together; the page
+ * has to stay open, for it asks for the next. A board that fails is listed and the next one
+ * starts; a spent budget stops the run.
  */
-export function useReviews(a: { hero: Seat; scoring: string }): Reviews {
+export function useReviews(): Reviews {
   const router = useRouter();
   const [running, setRunning] = useState<Reviews["running"]>(null);
   const [waiting, setWaiting] = useState<Array<Reviewable>>([]);
@@ -62,22 +57,14 @@ export function useReviews(a: { hero: Seat; scoring: string }): Reviews {
   };
 
   const run = async () => {
-    const lab = startLab();
     try {
       for (let next = queue.current.at(0); next; next = queue.current.at(0)) {
         change(queue.current.slice(1));
-        const { id, board } = next;
+        const { id, boardNo } = next;
         current.current = id;
         try {
-          await reviewBoard({
-            lab,
-            id,
-            board,
-            hero: a.hero,
-            scoring: a.scoring,
-            again: false,
-            onStep: (step) => setRunning({ id, boardNo: board.boardNo, step }),
-          });
+          setRunning(next);
+          await fetch("/api/boards/[id]/review", { method: "POST", params: { id: String(id) } });
           if (live.current) {
             await router.refresh();
           }
@@ -86,13 +73,12 @@ export function useReviews(a: { hero: Seat; scoring: string }): Reviews {
             change([]);
             setStopped(errorText(error));
           } else {
-            setFailed((f) => [...f, { boardNo: board.boardNo, error: errorText(error) }]);
+            setFailed((f) => [...f, { boardNo, error: errorText(error) }]);
           }
         }
         setDone((n) => n + 1);
       }
     } finally {
-      lab.close();
       current.current = null;
       setRunning(null);
       setEnding(false);

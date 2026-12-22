@@ -1,6 +1,7 @@
 // The review prompt and the checks on Claude's answer. Pure; used by the server.
 import { z } from "zod";
 import type { Seat } from "../bridge";
+import { isLegalCall } from "../bridge";
 import type { SystemBlock } from "../claude";
 import type { BoardFacts } from "./facts";
 import type { KnowledgeEntry } from "./knowledge";
@@ -52,10 +53,21 @@ export interface Review {
   /** One text, and so are the lessons, in reviews written before their parts were kept apart. */
   summary: Summary | string;
   /**
-   * Verdict, indicated calls and stake are Claude's. Reviews written before stakes lack one.
-   * `sim`: the contract reached against those another call would have led to, when one was named.
+   * Verdict, indicated calls and stake are Claude's, or judgeCall's in a review it did not write.
+   * Reviews written before stakes lack one. `sim`: the call against the others that came into
+   * question. `unread`: the systems have no meaning for the call, so it has no verdict and is not
+   * graded.
    */
-  bidding: Array<Judgement & { call: number; seat: Seat; text: string; stake?: Stake; sim?: Sim }>;
+  bidding: Array<
+    Judgement & {
+      call: number;
+      seat: Seat;
+      text: string;
+      stake?: Stake;
+      sim?: Sim;
+      unread?: true;
+    }
+  >;
   /**
    * Verdict and indicated cards are computed from the odds; Claude explains them. Older reviews
    * lack what was not kept yet; without a unit, the loss is in expected tricks.
@@ -109,8 +121,9 @@ CALLS
 There are no odds for calls: you give the verdict and the indicated calls. Derive them in this order: (1) the hand as the system sees it: HCP, shape, where the honors are; (2) what partner and the opponents have shown: the claims above the call; (3) the call or calls the SYSTEM CARD prescribes for this hand in this auction, citing the id of the exact rule (S5-4, S12-2, ...: a section header such as S12 is not a rule); (4) only then judgement: vulnerability, scoring, suit quality, fit or misfit, citing the framework entry (F...) you rely on.
 - Where the sheet says the user's hand does NOT fit what their own call shows, that is a conflict: explain it and judge it.
 - Take every range and meaning from the claims and the system card as written, not from habit; where the system card differs from a framework entry, the system card wins. When it is silent on a call, say so.
-- When several calls are equally well supported, they are all indicated.
-- SIMULATION under a DECIDE of the auction: deals were drawn to fit the user's hand and the claims above that call, and the contract the auction reached and the contracts other calls would have led to were each played double dummy and compared at the board's scoring. It compares where the auction ends, not the calls themselves, and double dummy play only approximates play at the table. Use it as the measure of what a call at that point risks: an alternative with no clear difference is not worth a "mistake", and when the alternative that is indicated gains clear of the sampling error, the stake's level is the one the sheet states for it. The system card still decides what a call shows: a call that the system card forbids for this hand stays at least questionable even when it gains.
+- When several calls are equally well supported, they are all indicated. Name and weigh only calls the laws allow at that point: X only over the opponents' bid, never over partner's or the user's own; XX only over their double; a bid only above the last one.
+- SYSTEM under a DECIDE of the auction names the call the app's own reading of the system card has this hand make. It is a program's first idea, not a verdict: follow the system card where the two differ.
+- SIMULATION under a DECIDE of the auction: deals were drawn to fit the user's hand and the claims above that call. On each of them the auction went on after the user's call, and after each other call named, by the rules of the system cards with all four hands bidding their own cards, and the contract reached was played double dummy; the results are compared deal by deal at the board's scoring. The bidding on is a program's and double dummy play only approximates play at the table, so use it as the measure of what a call at that point risks: an alternative with no clear difference is not worth a "mistake", and when the alternative that is indicated gains clear of the sampling error, the stake's level is the one the sheet states for it. The system card still decides what a call shows: a call that the system card forbids for this hand stays at least questionable, however it fares.
 Verdicts for calls: good = the indicated call needed an inference beyond the routine, and the user found it. fine = the user's call is one of the indicated calls. questionable = another call follows, but the user's has a defensible logic or the inference was hard. mistake = what the user knew pointed clearly to another call.
 Stake of a call that is questionable or a mistake: what the user's call risks against the indicated one at this scoring, from the hands that fit what was known. large = a game or slam bonus, a doubled penalty or a wrong strain at game level (about 5 IMPs or more; a near bottom at matchpoints). medium = a partscore swing or a close game (about 2 to 5 IMPs; clearly below average at matchpoints). small = a few points, or a loss only on unlikely hands (under 2 IMPs). The text says in one sentence what can be lost, e.g. "ゲームボーナスを逃す（IMPで約6）".
 
@@ -225,6 +238,21 @@ const Output = z.object({
   lessons: z.array(z.object({ when: z.string().min(1), then: z.string().min(1) })).max(3),
 });
 
+/** What a review keeps of a card from the facts: the verdict, and how it turned out. */
+export function computedOf(card: BoardFacts["cards"][number], judged: Judged) {
+  const best = card.options[0]?.tricks;
+  return {
+    ...judged,
+    trick: card.trick,
+    seat: card.seat,
+    played: card.card,
+    dd: {
+      cost: card.cost,
+      kept: card.options.filter((o) => o.tricks === best).map((o) => o.card),
+    },
+  };
+}
+
 const NO_CONFLICT =
   "reasoning.conflict must say where the user's action goes against what was known, for it is not indicated";
 
@@ -268,6 +296,15 @@ export function parseReview(
     const bad = item.indicated.filter((c) => !/^(Pass|X|XX|[1-7](NT|[SHDC]))$/.test(c));
     if (bad.length > 0) {
       issues.push(`bidding: call ${item.call}: indicated ${bad.join(", ")} is not a call`);
+    }
+    const before = facts.calls.slice(0, item.call - 1);
+    const illegal = item.indicated.filter(
+      (c) => !bad.includes(c) && !isLegalCall(before, call.seat, c),
+    );
+    if (illegal.length > 0) {
+      issues.push(
+        `bidding: call ${item.call}: ${illegal.join(", ")} cannot be called there by the laws`,
+      );
     }
     // The verdict says whether the user's call follows from the reasoning, nothing else.
     const follows = item.verdict === "good" || item.verdict === "fine";
@@ -318,18 +355,7 @@ export function parseReview(
     if (doubted && item.reasoning.conflict === "") {
       issues.push(`play: card ${item.card}: ${NO_CONFLICT}`);
     }
-    const best = card.options[0]?.tricks;
-    play.push({
-      ...item,
-      ...card.judged,
-      trick: card.trick,
-      seat: card.seat,
-      played: card.card,
-      dd: {
-        cost: card.cost,
-        kept: card.options.filter((o) => o.tricks === best).map((o) => o.card),
-      },
-    });
+    play.push({ ...item, ...computedOf(card, card.judged) });
   }
   const reviewed = new Set(out.play.map((p) => p.card));
   const missed = facts.cards.filter((c) => c.judged && !reviewed.has(c.n));

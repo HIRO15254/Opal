@@ -4,6 +4,7 @@ import { Link } from "@void/react";
 import { useRef, useState } from "react";
 import { routeUrl } from "void/routes";
 import { boardHref } from "../src/components/BoardStrip";
+import { ChecksLeft, useChecks } from "../src/components/Checks";
 import { CallText, CardText, PlayedText } from "../src/components/cards";
 import { GradeBadge, GradeBar, GradeMark } from "../src/components/grade";
 import { Fact } from "../src/components/Fact";
@@ -54,7 +55,8 @@ function Front() {
 
 type DeskProps = NonNullable<Props["desk"]>;
 
-function Desk({ desk: { recent, journal, tagging, total, allowed } }: { desk: DeskProps }) {
+function Desk({ desk: { recent, journal, tagging, total } }: { desk: DeskProps }) {
+  const left = useChecks();
   return (
     <TagsOf value={tagging}>
       <Page
@@ -63,15 +65,16 @@ function Desk({ desk: { recent, journal, tagging, total, allowed } }: { desk: De
           journal
             ? `見直したい判断が${journal.doubts.length}件あります`
             : total > 0
-              ? "ボードをレビューしましょう"
+              ? "ボードを評価しています"
               : "ボードを取り込みましょう"
         }
         note={
           journal
-            ? `直近にレビューした${journal.boards}ボード、${journal.decisions}の判断から`
-            : !allowed && "レビューは、今のところ管理者だけが使えます。"
+            ? `直近の${journal.boards}ボード、${journal.decisions}の判断から`
+            : total > 0 && "取り込んだボードを、新しいものから順に計算します。"
         }
       >
+        <ChecksLeft left={left} />
         {recent.length > 0 ? (
           <Block
             title="最近のセッション"

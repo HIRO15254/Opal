@@ -49,8 +49,9 @@
 
 - `pages/`: 画面。`*.tsx` がコンポーネント、同名の `*.server.ts` が loader / action / head
 - 画面の考え方: 評価するのは結果ではなく、その時点で分かっていたことに基づく判断。**色は判断の評価とスート（4色デック: ♠黒・♥赤・♦青・♣緑）だけに使い、
-  結果（MP%・IMP・フィールド）は無彩色で描く**（評価の色は `src/styles.css` の `--o-*`、
-  印とバッジは `src/components/grade.tsx`）。操作部品は Mantine の標準の見た目のまま使い、主色は `monochrome`（`src/theme.ts`）。
+  結果（MP%・IMP・フィールド）は無彩色で描く**（評価ごとのパレットと、
+  印・バッジは `src/components/grade.tsx`）。濃さの番号は選ばず、Mantine の役割の変数だけを使う（塗りは `-filled` と `-contrast`、
+  淡い背景は `-light` と `-light-color`、スートや印は `-text`。明暗で自動的に切り替わる）。操作部品は Mantine の標準の見た目のまま使い、主色は `monochrome`（`src/theme.ts`）。
   ページの枠は `src/components/ui.tsx` の `Page` と `Block`、補足は `Folds`（アコーディオン）に畳む。自前の CSS は
   カード・手順の列・ボードの帯など、Mantine に部品がないものだけに書く。
   コントラクトとビッドは必ず枠に入れて（`ContractText`・`CallText`）カードと区別する。レビューの文章は `src/lib/review/prompt.ts` の
@@ -74,10 +75,18 @@
   `?at=card:29` / `?at=call:3` でその場面を開く
 - `routes/api/`: API（Hono）。`health.ts` は疎通確認用。`import.ts` は Funbridge History Exporter（Chrome 拡張）が
   PBN を1ファイルずつ送る口で、設定画面で発行した API トークン（`Authorization: Bearer opal_…`）で認証する。
-  `tokens.ts` はそのトークンの発行（ログイン中のユーザー用）。`boards/[id]/reading.ts` と `boards/[id]/review.ts` は
-  レビュー（`src/lib/review/pipeline.ts`。ボードの画面と、セッション画面の一覧・「まとめてレビュー」（どちらも
-  `src/components/useReviews.ts` の1つの順番待ちに入る）から呼ぶ）が
-  順に呼ぶ口で、Claude がオークションを読み、ブラウザで計算したダブルダミーの結果を受け取ってレビューを書く。
+  `tokens.ts` はそのトークンの発行（ログイン中のユーザー用）。ボードの評価は2段で、
+  計算（全員・自動）と Claude の文章（管理者・頼んだときだけ）に分かれる。
+  計算: 取り込み（`src/lib/import.ts`）がボードをキュー `queues/boards.ts` に入れ、Worker が1ボードずつ計算して `board_reviews` に
+  保存する（`src/lib/review/backlog.ts`）。重いボードは1回の上限（`void.config.ts` の `cpu_ms`、5分。Workers の有料プランが必要）を超えうるので、
+  1判断ごとに `board_work` へ途中経過を残し、続きを次のメッセージに渡す。`crons/boards.ts` が15分ごとに、届かなかった分と
+  `ENGINE` を上げたあとの全ボードを入れ直す（開発サーバーでは定期実行は動かないので、起動時に表示される curl で呼ぶ）。
+  ソルバーは `dds.wasm` を `src/lib/review/solver.ts` が直接動かす。bridge-dds 付属の読み込みコードは、開発サーバーでは動いても
+  本番の Workers では動かない。bridge-dds を上げたら `tests/solver.test.ts` が落ちるので `dds.wasm` も取り出し直す。
+  判定は `src/lib/review/solved.ts` が Claude のレビューと同じ形（`Review`、`model` は `AUTO`）で作る。規則や判定を変えたら同じ
+  ファイルの `ENGINE` を上げる（Claude が書いたものは残る）。画面は `src/components/Checks.tsx` が残りを尋ね、進むと表示を更新する。
+  文章: `boards/[id]/review.ts` が、保存済みの計算（なければその場で計算する）を渡して Claude に書かせ、計算だけの評価と置き換える
+  （ボードの画面と、セッション画面の一覧・「まとめてレビュー」から呼び、後の2つは `src/components/useReviews.ts` の1つの順番待ちに入る）。
   `boards/[id]/ask.ts` はレビューの判断ごとの質問に Claude が答える口（どれも管理者のみ、Claude の呼び出しは
   `src/lib/claude-usage.ts` の月額予算を共有し、使い切ると 429 を返す）。判定の根拠にする規則は
   `src/lib/review/knowledge.ts` の SAYC（ID 付き。S: ビッドで節ごとに S12-2 のように細分、L: リード、D: ディフェンスのカード）で、
@@ -85,9 +94,11 @@
   （`src/lib/score.ts`。IMP は推奨カードとの平均 IMP 差、MP は負けるディールの割合 − 勝つディールの割合）で
   `src/lib/review/odds.ts` が行い、判定が誤差で決まらない間はディール数を増やす。画面に出す評価は判定をさらに分けたもので
   （`src/lib/review/grade.ts`。好判断・最善・良い・微妙・疑問・ミス・大ミス）、大ミスは損失が `BANDS` の `large` 以上のミス、
-  コールではステークが大のミス。保存済みのレビューからその場で計算するので、古いレビューにも付く。コールは、オークションを読む段階で
-  Claude が挙げた「別のコールならこのコントラクト」（`board_reviews.alternatives`）を `src/lib/review/sim.ts` が
-  実際のコントラクトと比べる。フィールドの結果（`contract_groups`）は画面に並べて見せるだけで、判定には使わない
+  コールではステークが大のミス。保存済みのレビューからその場で計算するので、古いレビューにも付く。コールの意味は
+  `src/lib/review/system.ts`（自分側は SAYC、相手はロボットの方式を、場面ごとの「コール → 示す手」の表にしたもの）が読み、同じ表で
+  手に合うコールも選ぶ。範囲は Funbridge のロボットの実際の手に合わせてあり、`agreed` は9割、`inferred` は7割以上合うことが
+  `CONFIDENCE` の前提（外れるときも数点・1枚の差なので、`loosened` で広げて配る）。表に意味のないコールは評価しない（`unread`）。`src/lib/review/sim.ts` が、それぞれの候補のあとを4人分この表でビッドさせて着いたコントラクトを比べ、
+  `src/lib/review/calls.ts` が判定する。フィールドの結果（`contract_groups`）は画面に並べて見せるだけで、判定には使わない
 - `middleware/`: 全リクエストに番号順で適用（配色スクリプト、ログインユーザーの共有）
 - `db/schema.ts`: アプリのテーブル。認証テーブルは `@auth-schema` から参照（`.void/` に自動生成）
 - `db/migrations/`: 生成した SQL。デプロイ時に順に適用される

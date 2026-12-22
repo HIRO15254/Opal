@@ -22,8 +22,8 @@
 }
 .cell[data-graded] {
   border-color: transparent;
-  background: color-mix(in oklab, var(--at) 30%, transparent);
-  color: var(--mantine-color-text);
+  background: var(--at-light);
+  color: var(--at-text);
 
   @mixin hover {
     border-color: var(--at);

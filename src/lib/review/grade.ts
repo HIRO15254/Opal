@@ -67,8 +67,31 @@ export function gradeOfCall(b: Pick<Review["bidding"][number], "verdict" | "stak
   return b.verdict === "mistake" && b.stake?.level === "large" ? "blunder" : b.verdict;
 }
 
+/** How many doubtful decisions of each kind a review found. */
+export interface Tally {
+  blunder: number;
+  mistake: number;
+  questionable: number;
+}
+
+/** What grading reads of a review. */
+interface Graded {
+  bidding: Array<Parameters<typeof gradeOfCall>[0] & { unread?: true }>;
+  play: Array<Parameters<typeof gradeOfCard>[0]>;
+}
+
+export function tallyOf(review: Graded): Tally {
+  const grades = gradesOf(review);
+  const count = (g: Grade) => grades.filter((x) => x === g).length;
+  return {
+    blunder: count("blunder"),
+    mistake: count("mistake"),
+    questionable: count("questionable"),
+  };
+}
+
 /** Every decision of a review, the calls first. */
-export const gradesOf = (review: Pick<Review, "bidding" | "play">): Array<Grade> => [
-  ...review.bidding.map(gradeOfCall),
+export const gradesOf = (review: Graded): Array<Grade> => [
+  ...review.bidding.flatMap((b) => (b.unread ? [] : [gradeOfCall(b)])),
   ...review.play.map(gradeOfCard),
 ];
