@@ -26,12 +26,24 @@ export interface TournamentRow {
   level: string | null;
   region: string | null;
   coefficient: string | null;
+  awarded: number | null;
+  /** The event this is a part of, for events played in several (events.ts). */
+  parentSourceId: string | null;
+  /** QUALIFIER | FINAL, for a part of an event with stages. */
+  stage: string | null;
+  playedAt: string | null;
   /** Knockout only: the last round reached. */
   lastMatch: LastMatch | null;
 }
 
-/** The user's tournaments, newest first, with the last knockout round reached. */
-export async function listTournaments(userId: string): Promise<Array<TournamentRow>> {
+/**
+ * The user's tournaments, newest first, with the last knockout round reached; with `parent`, only
+ * the parts of that event.
+ */
+export async function listTournaments(
+  userId: string,
+  parent?: string,
+): Promise<Array<TournamentRow>> {
   const rows = await db
     .select({
       id: tournaments.id,
@@ -48,9 +60,18 @@ export async function listTournaments(userId: string): Promise<Array<TournamentR
       level: tournaments.level,
       region: tournaments.region,
       coefficient: tournaments.coefficient,
+      awarded: tournaments.awarded,
+      parentSourceId: tournaments.parentSourceId,
+      stage: tournaments.stage,
+      playedAt: tournaments.playedAt,
     })
     .from(tournaments)
-    .where(eq(tournaments.userId, userId))
+    .where(
+      and(
+        eq(tournaments.userId, userId),
+        parent === undefined ? undefined : eq(tournaments.parentSourceId, parent),
+      ),
+    )
     .orderBy(desc(tournaments.date), desc(tournaments.id));
 
   // Knockout cards show the last round reached and its score.

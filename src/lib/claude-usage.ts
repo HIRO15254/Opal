@@ -1,7 +1,7 @@
 // Server only: reads db/schema. One row per Claude call, for the monthly budget and Settings.
 import { claudeUsage } from "@schema";
 import { asc, count, db, desc, gte, sql, sum } from "void/db";
-import { ClaudeError } from "./claude";
+import { BudgetError } from "./claude";
 import type { TokenUsage } from "./claude-models";
 import { MONTHLY_BUDGET_USD, usdText } from "./claude-models";
 
@@ -38,15 +38,20 @@ export async function recordUsage(v: {
 /** created_at is UTC "YYYY-MM-DD HH:MM:SS". */
 const monthStart = (now: Date) => `${now.toISOString().slice(0, 7)}-01 00:00:00`;
 
-/** Throws when this month's budget (UTC), shared by every Claude call of the app, is spent. */
-export async function assertBudget(now = new Date()): Promise<void> {
+/** What every Claude call of the app has cost this month (UTC). */
+export async function spentThisMonth(now = new Date()): Promise<number> {
   const [row] = await db
     .select({ total: sum(claudeUsage.costUsd) })
     .from(claudeUsage)
     .where(gte(claudeUsage.createdAt, monthStart(now)));
-  const spent = Number(row?.total ?? 0);
+  return Number(row?.total ?? 0);
+}
+
+/** Throws when this month's budget (UTC), shared by every Claude call of the app, is spent. */
+export async function assertBudget(now = new Date()): Promise<void> {
+  const spent = await spentThisMonth(now);
   if (spent >= MONTHLY_BUDGET_USD) {
-    throw new ClaudeError(
+    throw new BudgetError(
       `今月の上限 ${usdText(MONTHLY_BUDGET_USD)} に達しました（使用額 ${usdText(spent)}）`,
     );
   }

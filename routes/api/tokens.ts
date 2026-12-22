@@ -14,7 +14,7 @@ export const POST = defineHandler.withValidator({
   const token = await createApiToken(user.id, body.name);
   if (!token) {
     throw new HTTPException(409, {
-      message: `You can have up to ${TOKEN_LIMIT} tokens. Revoke one first.`,
+      message: `トークンは${TOKEN_LIMIT}個までです。先に1つ取り消してください。`,
     });
   }
   return { token };

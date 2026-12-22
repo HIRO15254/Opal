@@ -20,6 +20,11 @@
 - データ: `void/db`（Drizzle）+ D1、入力検証は `void/drizzle-zod`
 - 認証: `void/auth`（Better Auth、メール + パスワードと Google。Google には `AUTH_GOOGLE_CLIENT_ID` / `AUTH_GOOGLE_CLIENT_SECRET` が必要。
   `env.ts` では Void 1.13.1 の不具合（必須にすると `vp dev` が起動しない）を避けるため optional にしている）
+  - パスキー: ルートの `auth.ts` で `@better-auth/passkey` を足している（`better-auth` と同じバージョンに固定）。
+    ログイン後に設定画面で登録し、ログイン画面のボタンか入力欄の候補でログインする。登録したパスキーは
+    登録した環境（localhost / 本番）でしか使えない
+  - 画面から使う認証クライアントは `src/lib/auth-client.ts` の `auth`。`void/client` の `auth` にはプラグインの
+    メソッドがないので使わない
 
 ## コマンド
 
@@ -37,14 +42,52 @@
 
 作業の最後に `pnpm check && pnpm typecheck && pnpm test && pnpm build` を通すこと。
 
+開発サーバーを同じフォルダーで2つ同時に動かさない。`node_modules/.vite` を共有するため、先に動いていた方で React が
+二重に読み込まれ、画面の移動で真っ白になる（Invalid hook call）。なったら開発サーバーを再起動する。
+
 ## ディレクトリ
 
 - `pages/`: 画面。`*.tsx` がコンポーネント、同名の `*.server.ts` が loader / action / head
+- 画面の考え方: 評価するのは結果ではなく、その時点で分かっていたことに基づく判断。**色は判断の評価とスート（4色デック: ♠黒・♥赤・♦青・♣緑）だけに使い、
+  結果（MP%・IMP・フィールド）は無彩色で描く**（評価の色は `src/styles.css` の `--o-*`、
+  印とバッジは `src/components/grade.tsx`）。操作部品は Mantine の標準の見た目のまま使い、主色は `monochrome`（`src/theme.ts`）。
+  ページの枠は `src/components/ui.tsx` の `Page` と `Block`、補足は `Folds`（アコーディオン）に畳む。自前の CSS は
+  カード・手順の列・ボードの帯など、Mantine に部品がないものだけに書く。
+  コントラクトとビッドは必ず枠に入れて（`ContractText`・`CallText`）カードと区別する。レビューの文章は `src/lib/review/prompt.ts` の
+  WRITING と JAPANESE が形（前提・判断・問題点など）と書き方を決め、`Prose` が
+  `SK` や `3NT` のような表記を同じ形で表示する（`src/lib/notation.ts`。スート名での表記や言い直しの括弧などの崩れも直して読む）。
+  10のカードはどこでも T と書く。
+  色の例外は、一覧の立場の印（ディクレアラー・ディフェンス）と、BP Circuit のロゴで、Funbridge のランク色を使う（`src/components/KindSign.tsx`）。一覧（`Session.tsx`、`BoardList.tsx`）は
+  言葉の代わりに Tabler のアイコン（`Fact.tsx`。意味を `label` で付ける）で詰めて並べる。
+  一覧の1項目は1つの大会。予選と本戦のように部分ごとに別トーナメントで届くもの（BIC。同じ `parentSourceId`。
+  `stage` が `QUALIFIER`＝予選 / `FINAL`＝本戦で、1つのステージに複数の大会があることもある）は
+  `src/lib/events.ts` でまとめ、「完了」も大会全体で判定する。ノックアウトは1トーナメントの中の回戦（`matches`）。
+  タグ（`tags`・`tag_links`、`src/lib/tags.ts`、`/tags/[id]`）はトーナメントとボードに付ける利用者のしおりで、取り込み直しても
+  外れないように Funbridge の ID とボード番号で覚える。
+  主にスマートフォンで使う。押すものは 44px 以上、入力欄は 16px 以上（`src/styles.css` の末尾でまとめて指定）。
+  狭い画面（`md` 未満）のナビは下のタブで、ボードの画面だけは自前の上のバーと下の操作部を持つ（`Replay.module.css`）。
+  下に固定するものには `env(safe-area-inset-bottom)` を足す。
+  文言は日本語。`/` は「見直す」（最近のセッションと、レビューから集めた見直したい判断・規則。`src/lib/review/journal.ts`）、
+  `/tournaments` は「記録」（既定は全ボードを終えたものだけ。`src/lib/filters.ts` の `LISTED`）、`/tournaments/[id]` は1セッション、`/boards/[id]` はボードのリプレイ
+- `src/components/replay/`: ボードの画面。コールとカードを1手ずつの「場面」にして（`src/lib/replay.ts`）、卓・レビュー・
+  ほかのカードの確率・分かっていたこと・条件を変えた再計算（`useLab.ts`）を、すべて選んだ場面に合わせて表示する。
+  `?at=card:29` / `?at=call:3` でその場面を開く
 - `routes/api/`: API（Hono）。`health.ts` は疎通確認用。`import.ts` は Funbridge History Exporter（Chrome 拡張）が
   PBN を1ファイルずつ送る口で、設定画面で発行した API トークン（`Authorization: Bearer opal_…`）で認証する。
   `tokens.ts` はそのトークンの発行（ログイン中のユーザー用）。`boards/[id]/reading.ts` と `boards/[id]/review.ts` は
-  ボードのレビュー画面（`/boards/[id]/review`）が順に呼ぶ口で、Claude がオークションを読み、ブラウザで計算した
-  ダブルダミーの結果を受け取ってレビューを書く（管理者のみ、Claude の呼び出しは `src/lib/claude-usage.ts` の月額予算を共有する）
+  レビュー（`src/lib/review/pipeline.ts`。ボードの画面と、セッション画面の一覧・「まとめてレビュー」（どちらも
+  `src/components/useReviews.ts` の1つの順番待ちに入る）から呼ぶ）が
+  順に呼ぶ口で、Claude がオークションを読み、ブラウザで計算したダブルダミーの結果を受け取ってレビューを書く。
+  `boards/[id]/ask.ts` はレビューの判断ごとの質問に Claude が答える口（どれも管理者のみ、Claude の呼び出しは
+  `src/lib/claude-usage.ts` の月額予算を共有し、使い切ると 429 を返す）。判定の根拠にする規則は
+  `src/lib/review/knowledge.ts` の SAYC（ID 付き。S: ビッドで節ごとに S12-2 のように細分、L: リード、D: ディフェンスのカード）で、
+  L と D は `src/lib/review/leads.ts` が同じ ID で計算する。カードの判定はトリック数ではなくボードのスコア方式
+  （`src/lib/score.ts`。IMP は推奨カードとの平均 IMP 差、MP は負けるディールの割合 − 勝つディールの割合）で
+  `src/lib/review/odds.ts` が行い、判定が誤差で決まらない間はディール数を増やす。画面に出す評価は判定をさらに分けたもので
+  （`src/lib/review/grade.ts`。好判断・最善・良い・微妙・疑問・ミス・大ミス）、大ミスは損失が `BANDS` の `large` 以上のミス、
+  コールではステークが大のミス。保存済みのレビューからその場で計算するので、古いレビューにも付く。コールは、オークションを読む段階で
+  Claude が挙げた「別のコールならこのコントラクト」（`board_reviews.alternatives`）を `src/lib/review/sim.ts` が
+  実際のコントラクトと比べる。フィールドの結果（`contract_groups`）は画面に並べて見せるだけで、判定には使わない
 - `middleware/`: 全リクエストに番号順で適用（配色スクリプト、ログインユーザーの共有）
 - `db/schema.ts`: アプリのテーブル。認証テーブルは `@auth-schema` から参照（`.void/` に自動生成）
 - `db/migrations/`: 生成した SQL。デプロイ時に順に適用される
@@ -61,7 +104,7 @@
 
 - DB や認証の処理は `*.server.ts`、`routes/`、`middleware/` に書く
 - 画面とサーバーの両方で使う定数は、DB を import しないファイルに分ける（例: `src/lib/note-limits.ts`）
-- 型だけなら `import type` で読んでよい（例: `import type { Props } from "./dashboard.server"`）
+- 型だけなら `import type` で読んでよい（例: `import type { Props } from "./index.server"`）
 
 ### 2. サーバーとの通信と送信中の表示
 
@@ -76,7 +119,7 @@
 - **Transition の中（フォームアクション、`useActionState`、`ActionButton` の action）で
   `router.visit()` / `router.refresh()` を await するときは、必ず `{ resolveOn: "data" }` を付ける。**
   付けないと、画面の反映がその処理の終了を待ち、互いに待ち合って画面遷移が止まる
-- `action()` は 4xx を例外にせず `{ ok: false, error }` を返す。結果を確認して画面に出す（`pages/dashboard.tsx`）
+- `action()` は 4xx を例外にせず `{ ok: false, error }` を返す。結果を確認して画面に出す（`src/components/ApiTokens.tsx`）
 
 ### 3. ハイドレーション前の入力・操作
 
@@ -92,7 +135,7 @@ SSR した画面は、JavaScript が読み込まれる（ハイドレーショ�
 サーバーとブラウザの HTML が食い違ってハイドレーションエラーになる。
 
 - 配色で見た目を変えるときは JavaScript で分岐せず、`lightHidden` / `darkHidden` などの CSS に任せる
-  （`src/components/ColorSchemeToggle.tsx`）
+
 - 画面幅で見た目を変えるときは `hiddenFrom` / `visibleFrom` やレスポンシブの style props（`p={{ base: "xs", md: "lg" }}`）を使う
 - `useMediaQuery`・`useLocalStorage`・`useColorScheme` など、ブラウザに依存する hook はサーバーでは初期値を返す。
   表示直後に値が切り替わってもよい場面だけで使う

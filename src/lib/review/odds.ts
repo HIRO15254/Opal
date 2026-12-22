@@ -1,11 +1,15 @@
 // Odds for each decision in the play: deals are drawn that agree with what the user knew then,
-// and every legal card is played out double dummy on each of them. How the hidden cards really
-// lay is never used. The solver is passed in, so this runs in the browser worker and in tests.
+// and every legal card is played out double dummy on each of them. The cards are compared at the
+// board's scoring. How the hidden cards really lay is never used. The solver is passed in, so
+// this runs in the browser worker and in tests.
 import type { Seat, Suit } from "../bridge";
 import { nextSeat, sameSide, SEATS, SUITS } from "../bridge";
+import type { Scored, Unit } from "../score";
+import { against, contractScore, isVulnerable } from "../score";
 import type { PlaySolver } from "./dd";
 import type { Certainty, Claim, Hand, Info, View } from "./info";
 import { CONFIDENCE, fits, handHcp } from "./info";
+import type { Agreement } from "./leads";
 import { ORDER } from "./leads";
 
 /**
@@ -15,10 +19,29 @@ import { ORDER } from "./leads";
 export const VERDICTS = ["good", "fine", "questionable", "mistake"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
+/** The layout of the hidden hands on which the played card gives up most against the best one. */
+export interface Why {
+  /** The best card: what the played one is compared with. */
+  against: string;
+  /** A card a hidden hand holds or does not hold, or a hidden hand's length in a suit as dealt. */
+  when:
+    | { seat: Seat; card: string; holds: boolean }
+    | { seat: Seat; suit: Suit; length: [number, number] };
+  /** How many of the deals have the layout. */
+  share: number;
+  /** What the played card gives up on average on those deals, and on the others. */
+  loss: number;
+  otherwise: number;
+  /** One such deal: the cards the hidden hands still hold and the user's side's tricks with each card. */
+  example: { hands: Array<{ seat: Seat; hand: Hand }>; played: number; best: number };
+}
+
 export interface Odds {
   deals: number;
   /** Of those, drawn from the cards seen alone because the claims could not be met together. */
   loose: number;
+  /** What `loss` and `sure` count. Odds computed before the scoring was used lack it: tricks. */
+  unit?: Scored;
   /** Every legal card, best first. */
   options: Array<{
     card: string;
@@ -26,7 +49,7 @@ export interface Odds {
     tricks: number;
     /** The chance of making (or defeating) the contract. */
     goal: number;
-    /** Expected tricks given up against the best card, deal by deal. */
+    /** What the card gives up against the best card on the same deals, on average. */
     loss: number;
     /** The part of that loss which is clear of the sampling error (two standard errors). */
     sure: number;
@@ -39,36 +62,79 @@ export interface Odds {
   }>;
   /** Where each unseen honor most likely is. */
   honors: Array<{ card: string; seat: Seat; chance: number }>;
+  /** Where the card the user played loses; null when it gives up nothing or loses everywhere. */
+  why?: Why | null;
 }
 
 /**
- * Expected tricks, clear of the sampling error, that a card may give up and still be as good as
- * the best, or that make it a mistake.
+ * A loss, clear of the sampling error, that a card may give up and still be as good as the best
+ * (`fine`) and that makes it a mistake. `medium` and `large`: where the size of a loss changes;
+ * a mistake as large as `large` is a blunder (grade.ts).
+ * Set on the boards reviewed so far: at IMPs an overtrick given up for certain is about 1, a
+ * contract put at risk 3 to 10, a game or a doubled penalty given away 5 and more.
  */
-export const BANDS = { fine: 0.05, mistake: 0.25 };
+export interface Bands {
+  fine: number;
+  mistake: number;
+}
+export const BANDS: Record<Unit, Bands & { medium: number; large: number }> = {
+  imp: { fine: 0.3, mistake: 1.5, medium: 2, large: 5 },
+  mp: { fine: 0.05, mistake: 0.25, medium: 0.15, large: 0.5 },
+  tricks: { fine: 0.05, mistake: 0.25, medium: 0.15, large: 0.4 },
+};
 
-/** Where a loss, clear of the sampling error, falls: 0 as good as the best, 1 between, 2 a mistake. */
-export const levelOf = (sure: number, bands = BANDS) =>
-  sure >= bands.mistake ? 2 : sure >= bands.fine ? 1 : 0;
+/** Where a loss falls: 0 as good as the best, 1 between, 2 a mistake. */
+export const levelOf = (loss: number, bands: Bands) =>
+  loss >= bands.mistake ? 2 : loss >= bands.fine ? 1 : 0;
 
 export interface Judged {
   verdict: Verdict;
-  /** The cards as good as the best that also keep the lead agreements. */
+  /** The cards as good as the best that also keep the carding agreements. */
   indicated: Array<string>;
-  /** Expected tricks the played card gives up against the best one, and the part of it that
-   * is clear of the sampling error. */
+  unit: Unit;
+  deals: number;
+  /** What the played card gives up against the best one, and the part of it that is clear of
+   * the sampling error. */
   loss: number;
   sure: number;
+  /** The average loss says worse than the verdict, but it is not clear of the sampling error. */
+  unsettled: boolean;
+  /** How often the played card makes (or defeats) the contract, and the best card's chance. */
+  chance: { played: number; best: number };
+  /** The user's side's expected tricks with the played card and with the best one. */
+  tricks: { played: number; best: number };
+  /** The carding agreement on the suit played, and whether the card keeps it. */
+  rule: { id: string; kept: boolean } | null;
+  why: Why | null;
+}
+
+/** How much a doubtful decision gives up; `none` for one that only breaks an agreement. */
+export const SEVERITIES = ["none", "small", "medium", "large"] as const;
+export type Severity = (typeof SEVERITIES)[number];
+
+/** The size of a loss that is clear of the sampling error. */
+export function sizeOf(sure: number, unit: Unit): Severity {
+  const bands = BANDS[unit];
+  return sure >= bands.large
+    ? "large"
+    : sure >= bands.medium
+      ? "medium"
+      : sure >= bands.fine
+        ? "small"
+        : "none";
 }
 
 const LOW = "23456789TJQKA";
 // Shuffles tried per decision before the claims are dropped, and per set of claims taken as true.
 const MAX_TRIES = 1_500_000;
 const PER_BELIEF = 20_000;
+// While the sampling error leaves the played card's verdict open, up to this many times the
+// deals asked for are drawn.
+const MAX_GROWTH = 4;
 
 const empty = (): Hand => ({ S: "", H: "", D: "", C: "" });
 
-function mulberry(seed: number) {
+export function mulberry(seed: number) {
   let a = seed;
   return () => {
     a = (a + 0x6d_2b_79_f5) | 0;
@@ -79,23 +145,24 @@ function mulberry(seed: number) {
 }
 
 // FNV-1a, so the same decision always draws the same deals.
-const hash = (text: string) =>
+export const hash = (text: string) =>
   text.split("").reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16_777_619), 2_166_136_261);
 
-interface Drawn {
+export interface Drawn {
   /** The cards a hidden hand still holds, and the hand as dealt. */
   left: Hand;
   dealt: Hand;
 }
 
 /**
- * Deals of the unseen cards to the hidden hands. Each claim is taken as true with its confidence
- * and deals are redrawn until they fit the claims taken as true; cards seen always hold.
+ * Draws deals of the unseen cards to the hidden hands, as many as asked for at each call. Each
+ * claim is taken as true with its confidence and deals are redrawn until they fit the claims
+ * taken as true; cards seen always hold. `loose` counts the deals drawn after the claims were
+ * given up.
  */
-function draw(
-  view: View,
+export function drawer(
+  view: Pick<View, "unseen" | "hidden" | "claims">,
   claims: Array<Claim>,
-  deals: number,
   confidence: Record<Certainty, number>,
   rand: () => number,
 ) {
@@ -143,23 +210,25 @@ function draw(
     return hands;
   };
 
-  const drawn: Array<Array<Drawn>> = [];
   let tries = 0;
-  let loose = 0;
-  while (drawn.length < deals) {
-    const strict = tries < MAX_TRIES;
-    const on = strict ? about.filter((x) => rand() < confidence[x.claim.certainty]) : [];
-    for (let k = 0; k < PER_BELIEF; k++) {
-      tries++;
-      const hands = attempt();
-      if (hands && on.every((x) => fits(hands[x.i].dealt, x.claim.shows))) {
-        drawn.push(hands);
-        loose += strict ? 0 : 1;
-        break;
+  return (deals: number) => {
+    const drawn: Array<Array<Drawn>> = [];
+    let loose = 0;
+    while (drawn.length < deals) {
+      const strict = tries < MAX_TRIES;
+      const on = strict ? about.filter((x) => rand() < confidence[x.claim.certainty]) : [];
+      for (let k = 0; k < PER_BELIEF; k++) {
+        tries++;
+        const hands = attempt();
+        if (hands && on.every((x) => fits(hands[x.i].dealt, x.claim.shows))) {
+          drawn.push(hands);
+          loose += strict ? 0 : 1;
+          break;
+        }
       }
     }
-  }
-  return { drawn, loose };
+    return { drawn, loose };
+  };
 }
 
 /** The cards still held, the current trick and who led it. */
@@ -170,6 +239,9 @@ interface Position {
   trick: Array<string>;
   hands: Record<Seat, Hand>;
 }
+
+const pbn = (hands: Record<Seat, Hand>) =>
+  `N:${SEATS.map((s) => SUITS.map((u) => hands[s][u]).join(".")).join(" ")}`;
 
 /** The card that wins a full trick. */
 function winning(trick: Array<string>, trump: Suit | null) {
@@ -199,7 +271,7 @@ function solve(solver: PlaySolver, p: Position): Map<string, number> {
       first: SEATS.indexOf(p.leader),
       currentTrickSuit: inSuit,
       currentTrickRank: inRank,
-      remainCards: `N:${SEATS.map((s) => SUITS.map((u) => p.hands[s][u]).join(".")).join(" ")}`,
+      remainCards: pbn(p.hands),
     },
     -1, // no target: find the maximum
     3, // every legal card with its score
@@ -247,60 +319,252 @@ function afterPlaying(solver: PlaySolver, p: Position, suit: Suit, rank: string)
   return ours ? 1 + next : left - 1 - next;
 }
 
+/** The most tricks the side on lead takes with all four hands in view, each holding 13 cards. */
+export function leaderTricks(
+  solver: PlaySolver,
+  trump: Suit | null,
+  leader: Seat,
+  hands: Record<Seat, Hand>,
+): number {
+  return solver.SolveBoardPBN(
+    {
+      trump: trump ? SUITS.indexOf(trump) : 4,
+      first: SEATS.indexOf(leader),
+      currentTrickSuit: [0, 0, 0],
+      currentTrickRank: [0, 0, 0],
+      remainCards: pbn(hands),
+    },
+    -1, // no target: find the maximum
+    1, // one of the best cards is enough
+    1, // always search, also when the leader's cards are all equivalent
+  ).score[0];
+}
+
+/** The mean of the values and its standard error. */
+export function meanOf(values: Array<number>) {
+  const n = values.length;
+  const mean = values.reduce((sum, x) => sum + x, 0) / n;
+  return { mean, error: Math.sqrt(values.reduce((sum, x) => sum + (x - mean) ** 2, 0)) / n };
+}
+
+interface Ranked {
+  options: Odds["options"];
+  /** What each card gives up against the best one on each deal. */
+  given: Map<string, Array<number>>;
+}
+
+/**
+ * The cards of a decision best first, from the user's side's tricks with each card on each deal.
+ * The best card gives up least against the best result of each deal; every card is then set
+ * against it deal by deal.
+ */
+export function rankCards(
+  per: Map<string, Array<number>>,
+  unit: Scored,
+  /** The user's side's score when it takes this many tricks, and the tricks its goal needs. */
+  score: (won: number) => number,
+  need: number,
+): Ranked {
+  const n = per.values().next().value?.length ?? 0;
+  const cards = [...per].map(([card, won]) => ({
+    card,
+    won,
+    scores: won.map(score),
+    tricks: won.reduce((sum, w) => sum + w, 0) / n,
+  }));
+  const top = Array.from({ length: n }, (_, d) => Math.max(...cards.map((c) => c.scores[d])));
+  const versus = (best: Array<number>) =>
+    cards.map((c) => {
+      const given = c.scores.map((s, d) => against(unit, best[d], s));
+      return { ...c, given, ...meanOf(given) };
+    });
+  let rows = versus(top);
+  // Being set against another card is not always transitive: a card that still beats the best
+  // one becomes the best.
+  for (let step = 0; step < 4; step++) {
+    const best = rows.reduce((x, y) => (y.mean < x.mean ? y : x));
+    if (step > 0 && best.mean >= 0) {
+      break;
+    }
+    rows = versus(best.scores);
+  }
+  rows.sort((x, y) => x.mean - y.mean || y.tricks - x.tricks);
+  return {
+    options: rows.map((r) => ({
+      card: r.card,
+      tricks: r.tricks,
+      goal: r.won.filter((w) => w >= need).length / n,
+      loss: r.mean,
+      sure: Math.max(0, r.mean - 2 * r.error),
+    })),
+    given: new Map(rows.map((r) => [r.card, r.given])),
+  };
+}
+
+const HONORS = "AKQJT";
+
+/** A layout of the hidden hands and, per deal drawn, whether the deal has it. */
+interface Layout {
+  when: Why["when"];
+  has: Array<boolean>;
+}
+
+/**
+ * The layout of the hidden hands that best tells the deals where the played card loses from the
+ * rest: the card or the suit length that splits the deals with the most of the loss on one side.
+ * Null when the card loses about as much either way.
+ */
+export function explain(a: {
+  hidden: Array<Seat>;
+  drawn: Array<Array<Drawn>>;
+  unseen: Array<string>;
+  /** The best card, and per deal: what the played card gives up against it, and the user's
+   * side's tricks with each. */
+  against: string;
+  given: Array<number>;
+  played: Array<number>;
+  best: Array<number>;
+}): Why | null {
+  const n = a.drawn.length;
+  // Two hidden hands hold the unseen cards between them: what one holds says what the other does.
+  const seats = a.hidden.length === 2 ? [0] : a.hidden.map((_, i) => i);
+  const layouts = seats.flatMap((i) => [
+    ...a.unseen.flatMap((card): Array<Layout> => {
+      const suit = SUITS.find((u) => u === card[0]);
+      return suit && HONORS.includes(card[1])
+        ? [
+            {
+              when: { seat: a.hidden[i], card, holds: true },
+              has: a.drawn.map((d) => d[i].left[suit].includes(card[1])),
+            },
+          ]
+        : [];
+    }),
+    ...SUITS.flatMap((suit) =>
+      Array.from({ length: 13 }, (_, k): Layout => ({
+        when: { seat: a.hidden[i], suit, length: [k + 1, 13] },
+        has: a.drawn.map((d) => d[i].dealt[suit].length > k),
+      })),
+    ),
+  ]);
+  let found: (Layout & { apart: number; flip: boolean }) | null = null;
+  for (const { when, has } of layouts) {
+    const count = has.filter(Boolean).length;
+    if (count < n * 0.05 || count > n * 0.95) {
+      continue;
+    }
+    const inside = a.given.reduce((sum, g, d) => sum + (has[d] ? g : 0), 0) / count;
+    const outside = a.given.reduce((sum, g, d) => sum + (has[d] ? 0 : g), 0) / (n - count);
+    const apart = count * (n - count) * (inside - outside) ** 2;
+    if (!found || apart > found.apart) {
+      found = { when, has, apart, flip: inside < outside };
+    }
+  }
+  if (!found) {
+    return null;
+  }
+  const { flip, when: split } = found;
+  const has = found.has.map((x) => x !== flip);
+  const deals = has.flatMap((x, d) => (x ? [d] : []));
+  const loss = deals.reduce((sum, d) => sum + a.given[d], 0) / deals.length;
+  const otherwise = a.given.reduce((sum, g, d) => sum + (has[d] ? 0 : g), 0) / (n - deals.length);
+  if (loss <= 0 || otherwise > loss / 2) {
+    return null;
+  }
+  const other = a.hidden.find((s) => s !== split.seat);
+  const when: Why["when"] = !flip
+    ? split
+    : "card" in split
+      ? a.hidden.length === 2 && other
+        ? { ...split, seat: other }
+        : { ...split, holds: false }
+      : { ...split, length: [0, split.length[0] - 1] };
+  const at = deals.reduce((x, d) => (a.given[d] > a.given[x] ? d : x));
+  return {
+    against: a.against,
+    when,
+    share: deals.length / n,
+    loss,
+    otherwise,
+    example: {
+      hands: a.hidden.map((seat, i) => ({ seat, hand: a.drawn[at][i].left })),
+      played: a.played[at],
+      best: a.best[at],
+    },
+  };
+}
+
+/** The user's side's score for the tricks it takes on the whole deal. */
+function scorer(info: Pick<Info, "contract" | "declarer" | "declaring" | "vulnerable">) {
+  const vulnerable = isVulnerable(info.vulnerable, info.declarer);
+  return (won: number) =>
+    info.declaring
+      ? contractScore(info.contract, vulnerable, won)
+      : -contractScore(info.contract, vulnerable, 13 - won);
+}
+
 function oddsAt(
   solver: PlaySolver,
   info: Info,
   view: View,
+  unit: Scored,
   deals: number,
   confidence: Record<Certainty, number>,
 ): Odds {
-  const rand = mulberry(hash(`${info.key}#${view.n}`));
-  const { drawn, loose } = draw(view, info.claims, deals, confidence, rand);
+  const more = drawer(view, info.claims, confidence, mulberry(hash(`${info.key}#${view.n}`)));
   const trump = info.contract.strain === "NT" ? null : info.contract.strain;
   const need = info.declaring ? info.contract.level + 6 : 8 - info.contract.level;
   const have = info.declaring ? view.won.declarer : view.won.defence;
   const trick = view.sofar.map((p) => p.card);
+  const score = scorer(info);
+  const played = info.cards[view.n - 1]?.card;
 
+  const drawn: Array<Array<Drawn>> = [];
   // Per card: the user's side's tricks on each deal drawn.
   const per = new Map<string, Array<number>>();
-  for (const hands of drawn) {
-    const all: Record<Seat, Hand> = { N: empty(), E: empty(), S: empty(), W: empty() };
-    for (const v of view.visible) {
-      all[v.seat] = v.hand;
-    }
-    view.hidden.forEach((h, i) => {
-      all[h.seat] = hands[i].left;
-    });
-    for (const [card, score] of solve(solver, { trump, leader: view.leader, trick, hands: all })) {
-      const won = per.get(card);
-      if (won) {
-        won.push(have + score);
-      } else {
-        per.set(card, [have + score]);
+  let loose = 0;
+  const grow = (batch: number) => {
+    const next = more(batch);
+    loose += next.loose;
+    for (const hands of next.drawn) {
+      const all: Record<Seat, Hand> = { N: empty(), E: empty(), S: empty(), W: empty() };
+      for (const v of view.visible) {
+        all[v.seat] = v.hand;
       }
+      view.hidden.forEach((h, i) => {
+        all[h.seat] = hands[i].left;
+      });
+      for (const [card, won] of solve(solver, { trump, leader: view.leader, trick, hands: all })) {
+        const list = per.get(card);
+        if (list) {
+          list.push(have + won);
+        } else {
+          per.set(card, [have + won]);
+        }
+      }
+      drawn.push(hands);
     }
+    return rankCards(per, unit, score, need);
+  };
+  // More deals are drawn while the sampling error leaves the played card's verdict open.
+  let ranked = grow(deals);
+  let mine = ranked.options.find((o) => o.card === played);
+  while (
+    mine &&
+    drawn.length < deals * MAX_GROWTH &&
+    levelOf(mine.loss, BANDS[unit]) !== levelOf(mine.sure, BANDS[unit])
+  ) {
+    ranked = grow(drawn.length);
+    mine = ranked.options.find((o) => o.card === played);
   }
 
   const n = drawn.length;
-  const mean = (xs: Array<number>) => xs.reduce((sum, x) => sum + x, 0) / n;
-  const rows = [...per]
-    .map(([card, won]) => ({ card, won, tricks: mean(won) }))
-    .sort((x, y) => y.tricks - x.tricks);
+  const best = ranked.options[0];
   return {
     deals: n,
     loose,
-    options: rows.map(({ card, won, tricks }) => {
-      const given = won.map((w, d) => rows[0].won[d] - w);
-      const loss = mean(given);
-      const error = Math.sqrt(given.reduce((sum, g) => sum + (g - loss) ** 2, 0)) / n;
-      return {
-        card,
-        tricks,
-        goal: won.filter((w) => w >= need).length / n,
-        loss,
-        sure: Math.max(0, loss - 2 * error),
-      };
-    }),
+    unit,
+    options: ranked.options,
     seats: view.hidden.map((h, i) => {
       const points = drawn.map((d) => handHcp(d[i].dealt)).sort((x, y) => x - y);
       return {
@@ -329,16 +593,29 @@ function oddsAt(
         return [{ card: suit + rank, seat: view.hidden[most].seat, chance: held[most] / n }];
       }),
     ),
+    why:
+      mine && mine.card !== best.card && levelOf(mine.loss, BANDS[unit]) > 0
+        ? explain({
+            hidden: view.hidden.map((h) => h.seat),
+            drawn,
+            unseen: view.unseen,
+            against: best.card,
+            given: ranked.given.get(mine.card) ?? [],
+            played: per.get(mine.card) ?? [],
+            best: per.get(best.card) ?? [],
+          })
+        : null,
   };
 }
 
 /**
- * Odds for every decision of the user in the play, by card number. `confidence` is the chance
- * that a claim of each kind holds.
+ * Odds for every decision of the user in the play, by card number, at the board's scoring.
+ * `confidence` is the chance that a claim of each kind holds.
  */
 export function analyseOdds(
   solver: PlaySolver,
   info: Info,
+  unit: Scored,
   deals = 200,
   confidence = CONFIDENCE,
 ): Map<number, Odds> {
@@ -346,22 +623,43 @@ export function analyseOdds(
   return new Map(
     info.views.map((v) => [
       v.n,
-      oddsAt(solver, info, v, v.hidden.length > 2 ? Math.ceil(deals / 4) : deals, confidence),
+      oddsAt(solver, info, v, unit, v.hidden.length > 2 ? Math.ceil(deals / 4) : deals, confidence),
     ]),
   );
 }
 
 /**
- * The verdict on a played card from the odds alone. `systemic` are the cards the lead agreements
- * allow (empty when none apply): a card outside them is questionable even when it costs nothing.
+ * The verdict on a played card from the odds alone. A card that breaks a carding agreement
+ * (agreementsAt) is questionable even when it costs nothing.
  */
-export function judge(odds: Odds, played: string, systemic: Array<string>, bands = BANDS): Judged {
+export function judge(
+  odds: Odds,
+  played: string,
+  agreements: Array<Agreement>,
+  bands: Bands = BANDS[odds.unit ?? "tricks"],
+): Judged {
+  const allows = (card: string) =>
+    agreements.every((g) => g.suit !== card[0] || g.allowed.includes(card));
   const best = odds.options.filter((o) => levelOf(o.sure, bands) === 0).map((o) => o.card);
-  const agreed = best.filter((c) => systemic.length === 0 || systemic.includes(c));
+  const agreed = best.filter(allows);
   const indicated = agreed.length > 0 ? agreed : best;
-  const mine = odds.options.find((o) => o.card === played) ?? odds.options[0];
+  const top = odds.options[0];
+  const mine = odds.options.find((o) => o.card === played) ?? top;
   const level = levelOf(mine.sure, bands);
   const verdict =
     level === 2 ? "mistake" : level === 1 || !indicated.includes(played) ? "questionable" : "fine";
-  return { verdict, indicated, loss: mine.loss, sure: mine.sure };
+  const rule = agreements.find((g) => g.suit === played[0])?.rule;
+  return {
+    verdict,
+    indicated,
+    unit: odds.unit ?? "tricks",
+    deals: odds.deals,
+    loss: mine.loss,
+    sure: mine.sure,
+    unsettled: levelOf(mine.loss, bands) > level,
+    chance: { played: mine.goal, best: top.goal },
+    tricks: { played: mine.tricks, best: top.tricks },
+    rule: rule ? { id: rule, kept: allows(played) } : null,
+    why: odds.why ?? null,
+  };
 }

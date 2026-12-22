@@ -1,3 +1,90 @@
-.opal-rows > *:last-child {
-  border-bottom: none !important;
+/*
+ * What Mantine's theme has no name for: the page behind the panels, and the colours of the
+ * grades and of the four suits (a four-colour deck: spades are the text's own). Nothing else on screen is coloured; results (MP%, IMPs, the field)
+ * never are, for they are not what is judged.
+ */
+:root {
+  @mixin light-root {
+    --o-page: var(--mantine-color-gray-0);
+    --o-hearts: var(--mantine-color-red-7);
+    --o-diamonds: var(--mantine-color-blue-7);
+    --o-clubs: var(--mantine-color-green-8);
+    --o-declaring: var(--mantine-color-grape-7);
+    --o-defending: var(--mantine-color-cyan-7);
+  }
+  @mixin dark-root {
+    --o-page: var(--mantine-color-dark-9);
+    --o-hearts: var(--mantine-color-red-4);
+    --o-diamonds: var(--mantine-color-blue-3);
+    --o-clubs: var(--mantine-color-green-3);
+    --o-declaring: var(--mantine-color-grape-4);
+    --o-defending: var(--mantine-color-cyan-4);
+  }
+
+  --o-good: var(--mantine-color-teal-6);
+  --o-best: var(--mantine-color-green-6);
+  --o-fine: var(--mantine-color-green-4);
+  --o-close: var(--mantine-color-gray-5);
+  --o-questionable: var(--mantine-color-yellow-5);
+  --o-mistake: var(--mantine-color-orange-6);
+  --o-blunder: var(--mantine-color-red-7);
+}
+
+body {
+  background: var(--o-page);
+  font-variant-numeric: tabular-nums;
+  line-break: strict;
+}
+
+[data-suit="H"] {
+  color: var(--o-hearts);
+}
+[data-suit="D"] {
+  color: var(--o-diamonds);
+}
+[data-suit="C"] {
+  color: var(--o-clubs);
+}
+
+h1,
+h2,
+h3 {
+  word-break: auto-phrase;
+  text-wrap: balance;
+}
+
+/*
+ * For fingers. Everything that is pressed is at least 44px high whatever its size elsewhere, and
+ * text is typed at 16px: below that, iOS zooms the page in on every field.
+ */
+button,
+a,
+label {
+  touch-action: manipulation;
+}
+@media (max-width: $mantine-breakpoint-md), (pointer: coarse) {
+  :root .mantine-Button-root,
+  :root .mantine-NavLink-root,
+  :root .mantine-Accordion-control {
+    min-height: 44px;
+  }
+  :root .mantine-ActionIcon-root {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  :root .mantine-Input-input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  :root .mantine-SegmentedControl-label {
+    display: grid;
+    place-items: center;
+    min-height: 38px;
+  }
+  :root .mantine-Checkbox-body {
+    align-items: center;
+  }
+  :root .mantine-Checkbox-label {
+    padding-block: 10px;
+  }
 }

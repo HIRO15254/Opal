@@ -1,0 +1,44 @@
+/* Named parts of a text, their names in a column of their own. */
+.parts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 12px;
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.85;
+}
+.parts dt {
+  font-size: 12px;
+  font-weight: 650;
+  line-height: calc(var(--mantine-font-size-sm) * 1.85);
+  color: var(--mantine-color-dimmed);
+  white-space: nowrap;
+}
+.parts dd {
+  margin: 0;
+}
+.parts dt[data-strong],
+.parts dd[data-strong] {
+  color: var(--mantine-color-text);
+}
+
+.lessons {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.7;
+}
+.lessons li {
+  padding-left: 12px;
+  border-left: 3px solid var(--mantine-color-default-border);
+}
+.lessons b {
+  display: block;
+  font-weight: 650;
+}
+.lessons span {
+  color: var(--mantine-color-dimmed);
+}

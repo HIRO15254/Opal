@@ -35,7 +35,7 @@ export const loader = defineHandler(async (c) => {
   };
 });
 
-export const head = defineHead(() => ({ title: "Import" }));
+export const head = defineHead(() => ({ title: "取り込み" }));
 
 export const actions = {
   // One tournament per call, parsed in the browser from the exporter's PBN.
@@ -45,12 +45,12 @@ export const actions = {
     try {
       data = JSON.parse(body.payload);
     } catch {
-      throw new HTTPException(400, { message: "Broken import data" });
+      throw new HTTPException(400, { message: "取り込みデータが壊れています" });
     }
     const parsed = tournamentSchema.safeParse(data);
     if (!parsed.success) {
       throw new HTTPException(422, {
-        message: `Unexpected PBN content: ${parsed.error.issues[0]?.path.join(".")}`,
+        message: `PBNの内容を読めません: ${parsed.error.issues[0]?.path.join(".")}`,
       });
     }
     await saveTournament(user.id, parsed.data);

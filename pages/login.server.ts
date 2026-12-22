@@ -14,4 +14,4 @@ export const loader = defineHandler((c) => {
   };
 });
 
-export const head = defineHead(() => ({ title: "Log in" }));
+export const head = defineHead(() => ({ title: "ログイン" }));

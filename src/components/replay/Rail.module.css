@@ -1,0 +1,97 @@
+.rail {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: 4px;
+}
+.track {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  padding-inline: 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, transparent, #000 18px calc(100% - 18px), transparent);
+}
+.group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.item {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 3px;
+  min-width: 10px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--mantine-color-dimmed);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+
+  @mixin hover {
+    background: var(--mantine-color-default-hover);
+  }
+}
+.item[data-own] {
+  min-width: 34px;
+  color: var(--mantine-color-text);
+  font-weight: 600;
+}
+.item[data-text] {
+  min-width: 24px;
+}
+.item[aria-current] {
+  min-width: 34px;
+  color: var(--mantine-color-text);
+  background: var(--mantine-color-default-hover);
+  box-shadow: inset 0 0 0 1.5px var(--mantine-color-text);
+}
+.tick {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--mantine-color-dimmed);
+  opacity: 0.6;
+}
+.item[aria-current] .tick {
+  background: var(--mantine-color-text);
+  opacity: 1;
+}
+.blank {
+  width: 20px;
+  height: 20px;
+  border: 1.5px dashed var(--mantine-color-dimmed);
+  border-radius: 50%;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: auto auto minmax(130px, 1fr);
+  gap: 6px;
+}
+
+/* For a finger: the user's own decisions only, each wide enough to hit. The others are reached
+   one by one. */
+@media (max-width: $mantine-breakpoint-md) {
+  .track {
+    gap: 10px;
+  }
+  .item[data-own],
+  .item[aria-current] {
+    min-width: 50px;
+    font-size: 14px;
+  }
+  .item[data-quiet] {
+    display: none;
+  }
+  .steps {
+    grid-template-columns: 1fr 1fr 2fr;
+  }
+}

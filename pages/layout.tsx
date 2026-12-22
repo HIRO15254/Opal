@@ -1,151 +1,84 @@
 import "@mantine/core/styles.css";
 import "../src/styles.css";
-import {
-  AppShell,
-  Box,
-  Group,
-  MantineProvider,
-  NavLink,
-  Stack,
-  Text,
-  UnstyledButton,
-} from "@mantine/core";
-import { IconCards, IconSettings, IconUpload } from "@tabler/icons-react";
+import { AppShell, Button, Group, MantineProvider, Text } from "@mantine/core";
+import { IconList, IconPlayCard, IconSettings } from "@tabler/icons-react";
 import { Link, useRouter, useShared } from "@void/react";
 import type { ReactNode } from "react";
 import { theme } from "../src/theme";
+import classes from "./layout.module.css";
 
-const TABS = [
-  { href: "/tournaments", also: "/boards", label: "Boards", Icon: IconCards },
-  { href: "/import", label: "Import", Icon: IconUpload },
-  { href: "/settings", label: "Settings", Icon: IconSettings },
+const NAV = [
+  { href: "/", under: [], label: "見直す", Icon: IconPlayCard },
+  {
+    href: "/tournaments",
+    under: ["/tournaments", "/boards", "/import", "/tags"],
+    label: "記録",
+    Icon: IconList,
+  },
+  { href: "/settings", under: ["/settings"], label: "設定", Icon: IconSettings },
 ] as const;
-
-type Tab = (typeof TABS)[number];
-
-function useActive(tab: Tab) {
-  const path = useRouter().path;
-  return path.startsWith(tab.href) || ("also" in tab && path.startsWith(tab.also));
-}
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   const { auth } = useShared();
-  const signedIn = Boolean(auth.user);
+  const path = useRouter().path;
+  // A board brings its own bars to a narrow screen, with the way back in them.
+  const tabs = Boolean(auth.user) && !path.startsWith("/boards");
+  const nav = NAV.map((n) => ({
+    ...n,
+    on: path === n.href || n.under.some((u) => path.startsWith(u)),
+  }));
 
   return (
     <MantineProvider theme={theme} defaultColorScheme="auto">
       <AppShell
-        padding={0}
-        navbar={
-          signedIn ? { width: 220, breakpoint: "sm", collapsed: { mobile: true } } : undefined
+        header={auth.user ? { height: { base: 0, md: 56 } } : undefined}
+        footer={
+          tabs ? { height: { base: "calc(56px + env(safe-area-inset-bottom))", md: 0 } } : undefined
         }
       >
-        {signedIn && (
-          <AppShell.Navbar p="sm">
-            <Group gap={8} px="xs" py="sm" mb="xs">
-              <OpalMark />
-              <Text fw={700}>Opal</Text>
+        {auth.user && (
+          <AppShell.Header px="lg" visibleFrom="md">
+            <Group h="100%" gap="lg">
+              <Text component={Link} href="/" fw={700} fz="lg" c="inherit" td="none">
+                Opal
+              </Text>
+              <Group component="nav" gap={4}>
+                {nav.map((n) => (
+                  <Button
+                    key={n.href}
+                    component={Link}
+                    href={n.href}
+                    size="compact-md"
+                    fz="sm"
+                    px="sm"
+                    variant={n.on ? "light" : "subtle"}
+                    c={n.on ? undefined : "dimmed"}
+                    aria-current={n.on ? "page" : undefined}
+                  >
+                    {n.label}
+                  </Button>
+                ))}
+              </Group>
             </Group>
-            <Stack gap={2}>
-              {TABS.map((t) => (
-                <SideLink key={t.href} tab={t} />
-              ))}
-            </Stack>
-          </AppShell.Navbar>
+          </AppShell.Header>
         )}
-        <AppShell.Main>
-          <Box pb={signedIn ? { base: 84, sm: 0 } : 0} mih="100dvh">
-            {children}
-          </Box>
-          {signedIn && <TabBar />}
-        </AppShell.Main>
+        <AppShell.Main>{children}</AppShell.Main>
+        {tabs && (
+          <AppShell.Footer component="nav" hiddenFrom="md" className={classes.tabs}>
+            {nav.map((n) => (
+              <Link
+                key={n.href}
+                href={n.href}
+                className={classes.tab}
+                aria-current={n.on ? "page" : undefined}
+              >
+                <n.Icon size={22} stroke={1.7} aria-hidden />
+                {n.label}
+              </Link>
+            ))}
+          </AppShell.Footer>
+        )}
       </AppShell>
     </MantineProvider>
-  );
-}
-
-function OpalMark() {
-  return (
-    <Box
-      w={26}
-      h={26}
-      style={{
-        borderRadius: 8,
-        background: "var(--mantine-primary-color-filled)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        color: "var(--mantine-color-white)",
-        fontWeight: 800,
-        fontSize: 14,
-      }}
-      aria-hidden
-    >
-      O
-    </Box>
-  );
-}
-
-function SideLink({ tab }: { tab: Tab }) {
-  const active = useActive(tab);
-  return (
-    <NavLink
-      component={Link}
-      href={tab.href}
-      label={tab.label}
-      leftSection={<tab.Icon size={18} />}
-      active={active}
-      style={{ borderRadius: 8 }}
-    />
-  );
-}
-
-function TabBar() {
-  return (
-    <Box
-      component="nav"
-      hiddenFrom="sm"
-      style={{
-        position: "fixed",
-        left: 0,
-        right: 0,
-        bottom: 0,
-        height: 72,
-        paddingBottom: "env(safe-area-inset-bottom)",
-        background: "var(--mantine-color-body)",
-        borderTop: "1px solid var(--mantine-color-default-border)",
-        display: "flex",
-        zIndex: 100,
-      }}
-    >
-      {TABS.map((t) => (
-        <TabItem key={t.href} tab={t} />
-      ))}
-    </Box>
-  );
-}
-
-function TabItem({ tab }: { tab: Tab }) {
-  const active = useActive(tab);
-  return (
-    <UnstyledButton
-      component={Link}
-      href={tab.href}
-      aria-current={active ? "page" : undefined}
-      style={{
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 2,
-        color: active ? "var(--mantine-primary-color-text)" : "var(--mantine-color-dimmed)",
-      }}
-    >
-      <tab.Icon size={22} />
-      <Text fz={11} fw={500} c="inherit">
-        {tab.label}
-      </Text>
-    </UnstyledButton>
   );
 }

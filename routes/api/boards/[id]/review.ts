@@ -8,8 +8,8 @@ import { REVIEW_MODEL, SOLVED, writeReview } from "../../../../src/lib/review/ru
 import { findBoard, getSaved, saveReview } from "../../../../src/lib/review/store";
 
 // POST /api/boards/:id/review — the last step of a review: Claude explains every call and card
-// the user chose, from the saved reading of the auction and the double dummy facts and odds the
-// browser computed. The review is saved; the review page shows it.
+// the user chose, from the saved reading of the auction and the double dummy facts, odds and
+// contract simulations the browser computed. The review is saved; the review page shows it.
 export const POST = defineHandler.withValidator({
   body: z.object(SOLVED),
 })(async (c, { body }) => {
@@ -25,18 +25,21 @@ export const POST = defineHandler.withValidator({
   if (!saved) {
     throw new HTTPException(409, { message: "オークションがまだ読まれていません" });
   }
-  const { review, claims, costUsd } = await asHttp(() =>
+  const { review, claims, sheet, costUsd } = await asHttp(() =>
     writeReview({
       userId: user.id,
       owned,
       reading: saved.reading,
+      alternatives: saved.alternatives ?? [],
       cards: body.cards,
       odds: body.odds,
+      sims: body.sims,
     }),
   );
   await saveReview(user.id, owned.key, {
     review,
     claims,
+    sheet,
     odds: body.odds,
     model: REVIEW_MODEL,
     costUsd,

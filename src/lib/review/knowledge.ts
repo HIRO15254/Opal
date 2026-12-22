@@ -36,83 +36,468 @@ export const FRAMEWORK: Array<KnowledgeEntry> = [
   {
     id: "F1",
     title: "結果ではなく判断の筋道で評価する",
-    body: "A decision is right when sound reasoning from what the player could know then leads to it: own hand, the auction, dummy once it is down, the cards played so far. How the board turned out is not evidence either way: a sound action can lose to the lie of the cards, and a careless one can cost nothing. One or two decisions usually decide a board: find them.",
+    body: "判断が正しいのは、その時点で分かっていたこと（自分のハンド、オークション、ダミーが開いたあとはダミー、それまでに出たカード）から筋道立てて導かれるときである。ボードの結果はどちらの証拠にもならない。正しい判断でもカードの配置で負けることがあり、雑な判断でも損をしないことがある。ボードを決めるのはたいてい1つか2つの判断なので、それを見つける。",
   },
   {
     id: "F2",
     title: "ハンド評価とレベル",
-    body: "HCP: A4 K3 Q2 J1. Open with about 12+ HCP, or when HCP plus the two longest suits reach 20. Combined strength: about 25 for 3NT or four of a major, 28-29 for five of a minor, 33 for a small slam, 37 for a grand slam. With an 8+ card major fit prefer the major to notrump; a 9+ card fit with shortness makes game on fewer HCP. Honors in long suits and in partner's suits are worth more; honors in the opponents' suits in front of the bidder are worth less.",
+    body: "HCP は A=4、K=3、Q=2、J=1。12点以上、または HCP と長い2スートの枚数の合計が20以上でオープンする。両ハンド合計の強さの目安は、3NT かメジャーの4レベルに約25点、マイナーの5レベルに28〜29点、スモールスラムに33点、グランドスラムに37点。8枚以上のメジャーフィットがあれば NT よりメジャーを選ぶ。9枚以上のフィットとショートネスがあれば、より少ない点数でゲームが作れる。長いスートやパートナーのスートにあるオナーは価値が上がり、相手のスートでビッドした人の前にあるオナーは価値が下がる。",
   },
   {
     id: "F3",
     title: "相手のオークションへの参加",
-    body: "One-level overcall: a good 5+ card suit, about 8-16 HCP. Two-level overcall: opening values and a good suit. Takeout double: opening values, shortness in their suit and support for the unbid suits, or a hand too strong to overcall (17+). 1NT overcall: 15-18 balanced with a stopper. In the balancing seat act with about 3 HCP less. Passing an opening hand that has length in the opener's suit and no suitable call is normal, not timid.",
+    body: "1レベルのオーバーコールは良い5枚以上のスートで約8〜16点。2レベルのオーバーコールはオープニングの強さと良いスート。テイクアウト・ダブルはオープニングの強さで相手のスートが短く、ほかのスートにサポートがある手、またはオーバーコールには強すぎる手（17点以上）。1NT オーバーコールは15〜18点のバランスハンドでストッパーあり。バランシングの席では約3点少なくても参加する。オープナーのスートに長さがあり適当なコールがないオープニングハンドでパスするのは普通のことで、消極的ではない。",
   },
   {
     id: "F4",
     title: "競り合いの判断",
-    body: "Law of Total Tricks: compete to the level equal to the side's combined trumps (8 trumps: two level, 9: three level). Bid once more with extra trumps or shape, not with extra HCP in their suits. Double for penalty with trump tricks and misfit; sacrifice only when the penalty is less than their game at the vulnerability.",
+    body: "トータル・トリックの法則：自分たちの切り札の合計枚数と同じトリック数のレベルまで競る（8枚なら2レベル、9枚なら3レベル）。もう一度競るのは切り札や形に余裕があるときで、相手のスートにある余分な点数を理由にしない。ペナルティ・ダブルは切り札のトリックがあってミスフィットのとき。セーブは、そのバルネラビリティで相手のゲームよりペナルティが小さいときだけ。",
   },
   {
     id: "F5",
     title: "スコアリング別の戦略",
-    body: "IMPs: making or beating the contract is everything; overtricks and undertricks of 50 are nearly irrelevant, so take safety plays and risk an overtrick to defeat a contract. Bid vulnerable games at about 37%, non-vulnerable at about 45%, small slams at about 50%. Matchpoints: frequency matters; every overtrick counts, minus 200 on a partscore deal is a bottom, and the contract the field reaches is the yardstick.",
+    body: "IMP：コントラクトを作る・落とすことがすべてで、オーバートリックや50点のアンダートリックはほとんど関係ない。セーフティプレイを取り、コントラクトを落とすためならオーバートリックを危険にさらす。ゲームはバルで約37%、ノンバルで約45%、スモールスラムは約50%あればビッドする。マッチポイント：頻度が大事。オーバートリック1つも重要で、パートスコアの手での −200 はボトムになり、フィールドが到達するコントラクトが基準になる。",
   },
   {
     id: "F6",
     title: "ノートランプへのオープニングリード",
-    body: "Lead partner's suit if partner bid. Otherwise the longest and strongest unbid suit: fourth best from a broken honor holding, top of a three-card sequence (KQJ, QJT, JT9), top of the touching cards of an interior sequence (KJT: J). Avoid suits the opponents bid, above all declarer's. With a weak hand and no entries, look for partner's suit (an unbid major). From small cards lead a high one so partner does not read an honor.",
+    body: "パートナーがビッドしていればパートナーのスート。そうでなければ、ビッドされていない最も長く強いスート：崩れたオナーのある持ち札からは4th best、3枚の連続（KQJ、QJT、JT9）のトップ、インテリア・シークエンスでは連続部分のトップ（KJT なら J）。相手、特にディクレアラーがビッドしたスートは避ける。弱い手でエントリーがなければ、パートナーのスート（ビッドされていないメジャー）を探す。小さいカードばかりのスートからは高いカードを出し、パートナーにオナーがあると思わせない。",
   },
   {
     id: "F7",
     title: "スーツコントラクトへのオープニングリード",
-    body: "Top of touching honors, partner's suit, or a short suit when holding a trump entry and partner can gain the lead. Do not underlead an ace, and avoid leading an unsupported ace. Lead trumps when declarer will need ruffs in dummy. Lead actively (cash or set up tricks) when dummy has a side suit that will provide discards; lead passively when the auction shows no source of tricks.",
+    body: "連続したオナーのトップ、パートナーのスート、または切り札にエントリーがあってパートナーがリードを取れるときのショートスート。エースの下からはリードせず、裸のエースもなるべくリードしない。ディクレアラーがダミーでラフする必要があるときは切り札をリードする。ダミーに捨て札用のサイドスートがありそうなら積極的に（トリックを取る・確立する）、オークションからトリック源がなさそうなら受け身にリードする。",
   },
   {
     id: "F8",
     title: "ディフェンスのカードプレイ",
-    body: "Second hand low, third hand high with the lowest of touching cards. Cover an honor only when that can promote a trick for the defence. Returning partner's suit: the top card from two remaining, the original fourth best from three or more. Keep the same length as dummy or declarer's known suit when discarding. Follow the partnership's signals (attitude on partner's lead, count on declarer's lead, suit preference when neither matters).",
+    body: "セカンドハンド・ロー、サードハンド・ハイ（同等のカードは低い方）。オナーにカバーするのは、ディフェンスのトリックを昇格させられるときだけ。パートナーのスートを返すときは、残り2枚なら上、3枚以上なら元の4th best。捨て札では、ダミーやディクレアラーの分かっているスートと同じ枚数を残す。パートナーシップのシグナルに従う（パートナーのリードにはアティテュード、ディクレアラーのリードにはカウント、どちらも関係ないときはスーツ・プリファレンス）。",
   },
   {
     id: "F9",
     title: "ディフェンスの計画",
-    body: "Count. Declarer's HCP range comes from the auction; 40 minus dummy minus your own leaves declarer plus partner. Count declarer's tricks and the tricks the defence needs. Against notrump, keep establishing the suit the defence started while there is still an entry to the long cards; switching throws away the tempo. Opening a new suit usually costs a trick, and leading declarer's or dummy's long suit sets up their tricks for them. Be active when declarer has a suit ready to run, passive when declarer must break suits alone. Keep aces to capture kings and queens and as entries: cashing them early gives declarer the rest of the suit.",
+    body: "数える。ディクレアラーの点数の範囲はオークションから分かり、40からダミーと自分の点数を引くとディクレアラーとパートナーの合計が残る。ディクレアラーのトリック数と、ディフェンスに必要なトリック数を数える。NT に対しては、長いスートへのエントリーがあるうちは始めたスートを確立し続ける。スイッチするとテンポを失う。新しいスートを打ち出すとたいてい1トリック損をし、ディクレアラーやダミーの長いスートをリードすると相手のトリックを確立してしまう。ディクレアラーにすぐ走れるスートがあるときは積極的に、ディクレアラーが自分でスートを切り開かなければならないときは受け身に。エースはキングやクイーンを取るため、またエントリーとして取っておく。早く取るとディクレアラーにそのスートの残りを与える。",
   },
   {
     id: "F10",
     title: "ノートランプのディクレアラープレイ",
-    body: "Count sure winners, then find the extra tricks in the longest combined suit and establish them first, while stoppers in the other suits remain. Hold up with one stopper in the suit led (Rule of 7: 7 minus the cards held in the suit by both hands is the number of hold-ups). Keep the dangerous opponent off lead, and check entries to the long suit before touching it.",
+    body: "確実な勝ちトリックを数え、足りない分は両ハンド合計で最も長いスートで作る。ほかのスートのストッパーが残っているうちに先に確立する。リードされたスートのストッパーが1つならホールドアップする（7のルール：7から両ハンドのそのスートの枚数を引いた回数だけホールドアップ）。危険な相手にリードを取らせず、長いスートに手をつける前にそこへのエントリーを確認する。",
   },
   {
     id: "F11",
     title: "スーツコントラクトのディクレアラープレイ",
-    body: "Count losers from the hand with the long trumps, then remove them: ruff in the short trump hand, finesse, or discard on an established side suit. Draw trumps at once unless they are needed for ruffs or as entries. Lose the tricks that must be lost early, while trumps still control the other suits.",
+    body: "長い切り札のハンドから負けトリックを数え、それを消す：短い切り札のハンドでラフする、フィネスする、確立したサイドスートで捨てる。ラフやエントリーに切り札が必要でなければすぐに切り札を抜く。失わざるを得ないトリックは、切り札がほかのスートを抑えているうちに早めに失う。",
   },
   {
     id: "F12",
     title: "確率とスーツコンビネーション",
-    body: "A finesse is 50%. Missing 4 cards: 3-1 50%, 2-2 40%, 4-0 10%. Missing 5: 3-2 68%, 4-1 28%, 5-0 4%. Missing 6: 4-2 48%, 3-3 36%, 5-1 15%. Missing the queen: finesse with 8 cards, play for the drop with 9. Combine chances in an order that keeps the second chance alive, and let the auction and the lead shift the odds (an opening bidder holds most of the missing honors).",
+    body: "フィネスは50%。4枚欠け：3-1 50%、2-2 40%、4-0 10%。5枚欠け：3-2 68%、4-1 28%、5-0 4%。6枚欠け：4-2 48%、3-3 36%、5-1 15%。クイーン欠けは8枚ならフィネス、9枚ならドロップ。2つ目のチャンスを残す順にチャンスを組み合わせ、オークションとリードで確率を修正する（オープナーは欠けているオナーの多くを持っている）。",
   },
 ];
 
+/** A system card as rules the review cites by id. */
+export interface SystemCard {
+  name: string;
+  /**
+   * Titles of the sections the bidding rules are grouped in, by the part of a rule's id before
+   * the hyphen ("S12" for S12-2). Reviews written before the split cite the sections.
+   */
+  sections: Record<string, string>;
+  rules: Array<KnowledgeEntry>;
+}
+
+const sectionOf = (id: string) => id.split("-")[0];
+
 /**
- * The user's system card, under the headings of a convention card so that a card read from a file
- * fills the same sections. This one is SAYC as written in the ACBL SAYC System Booklet (rev. 2006).
+ * The user's system card: SAYC as written in the ACBL SAYC System Booklet (rev. 2006), in Japanese
+ * so that the review shows the rules as the prompt states them. S… are
+ * bidding rules, L… leads and D… the defenders' other cards; leads.ts applies the L and D rules to
+ * the user's cards, under the same ids.
  */
-export const SAYC = `SAYC (ACBL Standard American Yellow Card)
-General approach: five-card majors in all seats (a four-card major in third seat is a judgement call). Open the higher of two five- or six-card suits; 1D with 4-4 in the minors, 1C with 3-3. Notrump openings are balanced and may include a five-card suit: 1NT 15-17, 2NT 20-21, 3NT 25-27. 2C is strong and artificial (22+ or the playing equivalent). 2D, 2H, 2S are weak: a six-card suit of reasonable quality, 5-11 HCP. Three- and four-level openings are preempts, within two tricks of the bid vulnerable against not, three at equal vulnerability, four at favourable.
-After 1NT: 2C non-forcing Stayman (opener bids 2H with both majors). 2D and 2H are Jacoby transfers; opener may jump to three with 17 and four-card support. 2S makes opener bid 3C, to sign off in a minor. 3C/3D: six-card suit, invitational. 3H/3S: six-card suit, slam interest. 4C Gerber; 4NT invites 6NT. If they double, all of this is on; if they bid, bids are natural and a cuebid replaces Stayman. After 2NT: 3C Stayman, 3D/3H transfers, 4C Gerber, 4NT invitational. After 3NT: 4C Stayman, 4D/4H transfers.
-After 1H or 1S: 1S over 1H shows 4+ spades and 6+ points. 1NT 6-9, not forcing. A new suit at the two level shows 10+ points and 4+ cards, and promises another bid below game. Single raise: 3+ support, 6-10. Jump raise: limit, 10-11 with 3+ support. 2NT: Jacoby, a game-forcing raise with 13+ (opener shows a short suit at the three level, a second suit at the four level; without shortness 4M is a minimum, 3NT 15-17, 3M 18+). 3NT: 15-17 balanced with two-card support. 4M: five trumps, a short suit, under 10 HCP. A jump shift is strong and invites slam.
-After 1C or 1D: 1D usually shows four (the exception is 4-4-3-2). Suits are bid up the line. Raise 1D with four, 1C with five. 2NT 13-15 and game forcing, 3NT 16-18. There is no forcing minor raise.
-Opener's rebid: minimum (13-15): notrump at the lowest level, a single raise (may be three good cards), a new suit at the one level or a lower-ranking one at the two level, or the opening suit again. Medium (16-18): a jump raise, a jump rebid of the suit, or a reverse; a new suit that is not a reverse covers 13-18. Maximum (19-21): a jump in notrump, a double jump raise or rebid, or a jump shift.
-Responder's rebid: 6-9 signs off with pass, 1NT or two of a suit already bid. 10-11 invites with 2NT or three of a suit already bid. After opener rebids a suit a new suit is forcing, and the fourth suit may be artificial. After opener's 1NT rebid a new suit at the two level is not forcing; a reverse or a jump shift forces to game. After a two-over-one response a jump raise of opener's first suit is game forcing.
-After 2C: 2D is waiting. 2H, 2S, 3C, 3D are natural and game forcing with a five-card suit and 8 points; 2NT is a balanced 8. 2C-2D-2NT shows 22-24 and the 2NT responses apply. After opener rebids a suit the auction is forcing to three of the major or four of the minor.
-After a weak two: 2NT is forcing; opener shows a feature (ace or king) with a maximum, rebids the suit with 5-8, or bids 3NT with a maximum and no feature. A raise is to play. A new suit is forcing for one round.
-Slam: 4NT is Blackwood (5C 0 or 4 aces, 5D 1, 5H 2, 5S 3); then 5NT asks for kings and promises all the aces. A direct raise of a notrump bid to 4NT is invitational, not Blackwood. 4C over partner's 1NT or 2NT, a notrump rebid included, is Gerber. A jump to 5NT is the grand slam force.
-Defensive bidding: an overcall shows 8-16 (stronger hands double first); the only forcing response is a cuebid. 1NT overcall: 15-18 balanced, preferably with a stopper, with Stayman only. Jump overcalls are preemptive. A jump to 2NT shows 5-5 in the two lowest unbid suits. A cuebid of their only suit is Michaels: both majors over a minor (8+), the other major and a minor over a major (10+). A reopening call may be lighter; a reopening 1NT is 10-15. Doubles of openings up to 4D are for takeout, of 4H and higher for penalty. A jump response to a takeout double is invitational; a cuebid forces.
-Competitive bidding: bids keep their meaning after an overcall. Negative doubles through 2S promise four cards in an unbid major (1C-1D-X both majors; 1D-1H-X exactly four spades; 1D-1S-X four hearts with 6+ or five hearts with 5-10); a major bid freely at the two level shows 11+ and five cards. A cuebid of their suit shows game values, usually a raise. Over their takeout double: a new suit at the one level is forcing, at the two level 6-10 and not forcing; 2NT is a limit raise or better; redouble shows 10+; a jump raise is preemptive; a jump shift is to play. Any bid or double by an opponent cancels a convention meant for an uncontested auction unless stated here.
-Leads: fourth best from four or more cards with an honor; second highest from four or more without an honor; from three low cards, low against a suit and high against notrump; top of touching honors and top of an interior sequence; the ace from AKx against a suit.
-Signals: following suit or discarding, a high card encourages and a low card discourages; when count is given, high-low shows an even number.`;
+export const SAYC: SystemCard = {
+  name: "SAYC (ACBL Standard American Yellow Card)",
+  sections: {
+    S1: "スートのオープニング",
+    S2: "ノートランプのオープニング",
+    S3: "2♣・ウィーク2・プリエンプト",
+    S4: "ノートランプへの応答",
+    S5: "1♥・1♠への応答",
+    S6: "1♣・1♦への応答",
+    S7: "オープナーのリビッド",
+    S8: "レスポンダーのリビッド",
+    S9: "2♣オープンのあと",
+    S10: "ウィーク2のあと",
+    S11: "スラム",
+    S12: "相手のオープニングのあと",
+    S13: "競り合い（相手が入ったあと）",
+  },
+  rules: [
+    {
+      id: "S1-1",
+      title: "5枚メジャー",
+      body: "すべての席で5枚メジャー（3番席での4枚メジャーは判断）。",
+    },
+    {
+      id: "S1-2",
+      title: "どのスートでオープンするか",
+      body: "5枚か6枚のスートが2つあれば上のスートからオープンする。マイナーが4-4なら1♦、3-3なら1♣。",
+    },
+    {
+      id: "S2-1",
+      title: "NT オープンの範囲",
+      body: "NT のオープニングはバランスハンドで、5枚のスートを含んでもよい：1NT 15〜17点、2NT 20〜21点、3NT 25〜27点。",
+    },
+    {
+      id: "S3-1",
+      title: "2♣オープン",
+      body: "2♣は強い人工的なオープニング（22点以上、またはそれに相当するトリック数）。",
+    },
+    {
+      id: "S3-2",
+      title: "ウィーク2",
+      body: "2♦・2♥・2♠はウィーク：まずまずの質の6枚スートで5〜11点。",
+    },
+    {
+      id: "S3-3",
+      title: "プリエンプト",
+      body: "3・4レベルのオープニングはプリエンプトで、ダウンの目安はバル対ノンバルなら2トリック以内、同じバルネラビリティなら3トリック以内、有利なバルネラビリティなら4トリック以内。",
+    },
+    {
+      id: "S4-1",
+      title: "ステイマン",
+      body: "1NT のあとの2♣はノンフォーシングのステイマン（両メジャーならオープナーは2♥）。",
+    },
+    {
+      id: "S4-2",
+      title: "ジャコビー・トランスファー",
+      body: "1NT のあとの2♦と2♥はトランスファー。17点で4枚サポートがあれば、オープナーは3レベルにジャンプしてよい。",
+    },
+    {
+      id: "S4-3",
+      title: "マイナーでのサインオフ",
+      body: "1NT のあとの2♠はオープナーに3♣を言わせ、マイナーでサインオフする。",
+    },
+    {
+      id: "S4-4",
+      title: "3レベルの応答",
+      body: "1NT のあとの3♣・3♦は6枚スートでインバイト、3♥・3♠は6枚スートでスラムに興味。",
+    },
+    {
+      id: "S4-5",
+      title: "ガーバーと4NT",
+      body: "1NT のあとの4♣はガーバー、4NT は6NT へのインバイト。",
+    },
+    {
+      id: "S4-6",
+      title: "相手が入ったとき",
+      body: "相手がダブルしても応答はすべてそのまま使う。相手がビッドしたらナチュラルで、キュービッドがステイマンの代わり。",
+    },
+    {
+      id: "S4-7",
+      title: "2NT・3NT のあと",
+      body: "2NT のあと：3♣ステイマン、3♦・3♥トランスファー、4♣ガーバー、4NT インバイト。3NT のあと：4♣ステイマン、4♦・4♥トランスファー。",
+    },
+    {
+      id: "S5-1",
+      title: "1♥に1♠",
+      body: "1♥に対する1♠は4枚以上の♠で6点以上。",
+    },
+    {
+      id: "S5-2",
+      title: "1NT の応答",
+      body: "1NT は6〜9点でノンフォーシング。",
+    },
+    {
+      id: "S5-3",
+      title: "2レベルの新しいスート",
+      body: "2レベルの新しいスートは10点以上・4枚以上で、ゲームの手前でもう一度ビッドすることを約束する。",
+    },
+    {
+      id: "S5-4",
+      title: "シングルレイズ",
+      body: "3枚以上のサポートで6〜10点。",
+    },
+    {
+      id: "S5-5",
+      title: "リミットレイズ",
+      body: "ジャンプレイズはリミットレイズで、3枚以上のサポートで10〜11点。",
+    },
+    {
+      id: "S5-6",
+      title: "ジャコビー2NT",
+      body: "2NT は13点以上のゲームフォーシングのレイズ。オープナーはショートスートを3レベルで、2つ目のスートを4レベルで示す。ショートネスがなければ 4M はミニマム、3NT は15〜17点、3M は18点以上。",
+    },
+    {
+      id: "S5-7",
+      title: "3NT の応答",
+      body: "15〜17点のバランスハンドで2枚サポート。",
+    },
+    {
+      id: "S5-8",
+      title: "4M へのジャンプ",
+      body: "5枚の切り札とショートスートで10点未満。",
+    },
+    {
+      id: "S5-9",
+      title: "ジャンプシフト",
+      body: "ジャンプシフトは強く、スラムへのインバイト。",
+    },
+    {
+      id: "S6-1",
+      title: "1♦オープンの枚数",
+      body: "1♦はふつう4枚（例外は4-4-3-2）。",
+    },
+    {
+      id: "S6-2",
+      title: "アップ・ザ・ライン",
+      body: "応答のスートはアップ・ザ・ラインでビッドする。",
+    },
+    {
+      id: "S6-3",
+      title: "マイナーのレイズ",
+      body: "1♦のレイズは4枚、1♣のレイズは5枚。フォーシングのマイナーレイズはない。",
+    },
+    {
+      id: "S6-4",
+      title: "NT の応答",
+      body: "2NT は13〜15点でゲームフォーシング、3NT は16〜18点。",
+    },
+    {
+      id: "S7-1",
+      title: "ミニマム（13〜15点）",
+      body: "いちばん低いレベルの NT、シングルレイズ（良い3枚でもよい）、1レベルの新しいスートか2レベルの下位のスート、またはオープニングスートのリビッド。リバースでない新しいスートは13〜18点。",
+    },
+    {
+      id: "S7-2",
+      title: "ミディアム（16〜18点）",
+      body: "ジャンプレイズ、スートのジャンプリビッド、またはリバース。",
+    },
+    {
+      id: "S7-3",
+      title: "マキシマム（19〜21点）",
+      body: "NT のジャンプ、ダブルジャンプのレイズやリビッド、またはジャンプシフト。",
+    },
+    {
+      id: "S8-1",
+      title: "6〜9点のサインオフ",
+      body: "パス、1NT、またはビッド済みのスートの2レベルでサインオフする。",
+    },
+    {
+      id: "S8-2",
+      title: "10〜11点のインバイト",
+      body: "2NT かビッド済みのスートの3レベルでインバイトする。",
+    },
+    {
+      id: "S8-3",
+      title: "新しいスートと4番目のスート",
+      body: "オープナーがスートをリビッドしたあとの新しいスートはフォーシングで、4番目のスートは人工的でもよい。",
+    },
+    {
+      id: "S8-4",
+      title: "1NT リビッドのあと",
+      body: "オープナーの1NT リビッドのあと、2レベルの新しいスートはノンフォーシングで、リバースやジャンプシフトはゲームフォーシング。",
+    },
+    {
+      id: "S8-5",
+      title: "2オーバー1のあとのジャンプレイズ",
+      body: "2オーバー1の応答のあと、オープナーの最初のスートへのジャンプレイズはゲームフォーシング。",
+    },
+    {
+      id: "S9-1",
+      title: "2♣への応答",
+      body: "2♦はウェイティング。2♥・2♠・3♣・3♦はナチュラルでゲームフォーシング、5枚スートで8点。2NT はバランスの8点。",
+    },
+    {
+      id: "S9-2",
+      title: "2♣-2♦-2NT",
+      body: "22〜24点で、2NT への応答がそのまま使える。",
+    },
+    {
+      id: "S9-3",
+      title: "オープナーのスートのリビッド",
+      body: "オープナーがスートをリビッドしたら、メジャーの3レベルかマイナーの4レベルまではフォーシング。",
+    },
+    {
+      id: "S10-1",
+      title: "2NT の問い",
+      body: "2NT はフォーシング。オープナーはマキシマムならフィーチャー（エースかキング）を示し、5〜8点なら自分のスートをリビッド、マキシマムでフィーチャーがなければ3NT。",
+    },
+    {
+      id: "S10-2",
+      title: "レイズと新しいスート",
+      body: "レイズはそこで止めるつもり。新しいスートは1ラウンド・フォーシング。",
+    },
+    {
+      id: "S11-1",
+      title: "ブラックウッド",
+      body: "4NT はブラックウッド（5♣ 0か4、5♦ 1、5♥ 2、5♠ 3 枚のエース）。そのあと5NT はキングを聞き、エースが全部あることを約束する。",
+    },
+    {
+      id: "S11-2",
+      title: "NT からの4NT",
+      body: "NT のビッドを直接4NT に上げるのはインバイトで、ブラックウッドではない。",
+    },
+    {
+      id: "S11-3",
+      title: "ガーバー",
+      body: "パートナーの1NT・2NT（NT のリビッドも含む）に対する4♣はガーバー。",
+    },
+    {
+      id: "S11-4",
+      title: "グランドスラム・フォース",
+      body: "5NT へのジャンプはグランドスラム・フォース。",
+    },
+    {
+      id: "S12-1",
+      title: "オーバーコール",
+      body: "オーバーコールは8〜16点（それより強い手はまずダブル）で、フォーシングの応答はキュービッドだけ。",
+    },
+    {
+      id: "S12-2",
+      title: "1NT オーバーコール",
+      body: "15〜18点のバランスハンドで、できればストッパーあり。応答で使えるのはステイマンだけ。",
+    },
+    {
+      id: "S12-3",
+      title: "ジャンプ・オーバーコール",
+      body: "ジャンプ・オーバーコールはプリエンプティブ。",
+    },
+    {
+      id: "S12-4",
+      title: "アンユージュアル2NT",
+      body: "2NT へのジャンプは、ビッドされていない下の2スートの5-5。",
+    },
+    {
+      id: "S12-5",
+      title: "マイケルズ",
+      body: "相手の唯一のスートへのキュービッドはマイケルズ：マイナーに対しては両メジャー（8点以上）、メジャーに対してはもう一方のメジャーとマイナー（10点以上）。",
+    },
+    {
+      id: "S12-6",
+      title: "リオープニング",
+      body: "リオープニングのコールは軽くてもよく、リオープニングの1NT は10〜15点。",
+    },
+    {
+      id: "S12-7",
+      title: "オープニングへのダブル",
+      body: "4♦までのオープニングへのダブルはテイクアウト、4♥以上へのダブルはペナルティ。",
+    },
+    {
+      id: "S12-8",
+      title: "テイクアウト・ダブルへの応答",
+      body: "ジャンプ応答はインバイト、キュービッドはフォーシング。",
+    },
+    {
+      id: "S13-1",
+      title: "オーバーコールのあとのビッド",
+      body: "オーバーコールがあってもビッドの意味は変わらない。2レベルで自由にビッドしたメジャーは11点以上で5枚。",
+    },
+    {
+      id: "S13-2",
+      title: "ネガティブ・ダブル",
+      body: "2♠までのネガティブ・ダブルはビッドされていないメジャーの4枚を約束する（1♣-1♦-X は両メジャー、1♦-1♥-X はちょうど4枚の♠、1♦-1♠-X は6点以上で4枚の♥か、5〜10点で5枚の♥）。",
+    },
+    {
+      id: "S13-3",
+      title: "相手のスートへのキュービッド",
+      body: "ゲームの強さを示し、たいていはレイズ。",
+    },
+    {
+      id: "S13-4",
+      title: "相手のテイクアウト・ダブルのあと",
+      body: "1レベルの新しいスートはフォーシング、2レベルは6〜10点でノンフォーシング。2NT はリミットレイズ以上、リダブルは10点以上、ジャンプレイズはプリエンプティブ、ジャンプシフトはそこで止めるつもり。",
+    },
+    {
+      id: "S13-5",
+      title: "約束事が使えなくなるとき",
+      body: "相手がビッドやダブルをしたら、競り合いのないオークション用の約束事は、ここに書いていない限り使えなくなる。",
+    },
+    {
+      id: "L1",
+      title: "オナーのある4枚以上からは4th best",
+      body: "連続していない、T以上のオナーを含む4枚以上のスートからは、上から4番目のカードをリードする。",
+    },
+    {
+      id: "L2",
+      title: "オナーのない4枚以上からは2番目",
+      body: "オナーのない4枚以上のスートからは、上から2番目のカードをリードする。",
+    },
+    {
+      id: "L3",
+      title: "3枚からのリード",
+      body: "オナーを含む3枚からは低いカードをリードする。小さいカード3枚からは、スーツコントラクトなら低いカード、NT ならいちばん高いカードをリードする。",
+    },
+    {
+      id: "L4",
+      title: "連続したオナーのトップ",
+      body: "連続したオナーのトップをリードする（AK なら A）。NT に対して4枚以上のスートでは、オナーのすぐ下に3枚目が続いていること（KQJ、KQT）が必要で、KQxx はほかのオナーを含むスートと同じようにリードする。",
+    },
+    {
+      id: "L5",
+      title: "インテリア・シークエンスのトップ",
+      body: "インテリア・シークエンスのトップをリードする：AQJ・KJT・AJT からは J、KT9 からは T。",
+    },
+    {
+      id: "L6",
+      title: "ダブルトンはトップから",
+      body: "ダブルトンからは上のカードをリードする。",
+    },
+    {
+      id: "D1",
+      title: "パートナーのスートを返す",
+      body: "パートナーのスートを返すときは、残り2枚なら上のカード、3枚以上なら元の4th best を出す。",
+    },
+    {
+      id: "D2",
+      title: "サードハンド・ハイ（同等のカードは低い方）",
+      body: "パートナーのリードに対するサードハンドは、トリックを取るか、ディクレアラーのオナーを追い出すために高いカードを出す。同等のカードは低い方を出し、パートナーがそれより上のカードの位置を読めるようにする。",
+    },
+    {
+      id: "D3",
+      title: "ディクレアラーのリードにはカウント",
+      body: "ディクレアラーかダミーがリードしたサイドスートの1巡目に、小さいカードだけでフォローするときはカウントを示す：偶数枚なら高いカードから（ハイ・ロー）、奇数枚ならいちばん低いカード。",
+    },
+    {
+      id: "D4",
+      title: "アティテュード・シグナル",
+      body: "パートナーのリードに勝ちにいかずにフォローするとき、および捨て札では、高いカードはそのスートを歓迎し、低いカードは歓迎しない。",
+    },
+  ],
+};
+
+/** A system card as the prompts show it: the name, then each rule with its id under its section. */
+export function cardText(card: SystemCard): string {
+  const lines = [card.name];
+  card.rules.forEach((rule, i) => {
+    const section = sectionOf(rule.id);
+    if (
+      Object.hasOwn(card.sections, section) &&
+      sectionOf(card.rules[i - 1]?.id ?? "") !== section
+    ) {
+      lines.push(`${section} ${card.sections[section]}`);
+    }
+    lines.push(renderKnowledge([rule]));
+  });
+  return lines.join("\n");
+}
+
+/**
+ * The rule a review cites. A section's id, as reviews written before the split cite it, stands
+ * for the whole section: its title, and its rules' bodies one after another.
+ */
+export function ruleById(card: SystemCard, id: string): KnowledgeEntry | null {
+  const rule = card.rules.find((r) => r.id === id);
+  if (rule) {
+    return rule;
+  }
+  if (!Object.hasOwn(card.sections, id)) {
+    return null;
+  }
+  const body = card.rules
+    .flatMap((r) => (sectionOf(r.id) === id ? [`${r.title}：${r.body}`] : []))
+    .join(" ");
+  return { id, title: card.sections[id], body };
+}
 
 /**
  * The system Funbridge's robots play in East-West, whatever the user picks for North-South.

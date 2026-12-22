@@ -1,9 +1,18 @@
-import { createTheme } from "@mantine/core";
+import { Accordion, Button, createTheme, Paper, Table } from "@mantine/core";
 
-// アプリ全体のテーマ。色・フォント・角丸を変えるだけで印象はかなり変わる。
-// Mantine 10 の既定パレットは OKLCH。CSS 変数を hex 前提で読まないこと。
+// Mantine's own look with as little added as possible. Controls have no colour of their own
+// (monochrome): colour is kept for the grades of the user's decisions and for the suits.
 export const theme = createTheme({
-  primaryColor: "blue",
+  primaryColor: "monochrome",
   defaultRadius: "md",
-  fontFamily: 'system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif',
+  cursorType: "pointer",
+  fontFamily:
+    'Inter, "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif',
+  headings: { fontWeight: "650" },
+  components: {
+    Paper: Paper.extend({ defaultProps: { withBorder: true, radius: "lg", p: "lg" } }),
+    Button: Button.extend({ defaultProps: { fw: 600 } }),
+    Table: Table.extend({ defaultProps: { verticalSpacing: 8, horizontalSpacing: "xs" } }),
+    Accordion: Accordion.extend({ defaultProps: { chevronIconSize: 14 } }),
+  },
 });

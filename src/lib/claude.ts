@@ -8,6 +8,9 @@ import { MAX_OUTPUT_TOKENS } from "./claude-models";
 /** A failure shown to the user as is (Japanese). */
 export class ClaudeError extends Error {}
 
+/** This month's budget is spent: no Claude call can be made until the next month. */
+export class BudgetError extends ClaudeError {}
+
 export interface SystemBlock {
   type: "text";
   text: string;
@@ -98,6 +101,9 @@ export async function asHttp<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
+    if (error instanceof BudgetError) {
+      throw new HTTPException(429, { message: error.message });
+    }
     if (error instanceof ClaudeError) {
       throw new HTTPException(422, { message: error.message });
     }

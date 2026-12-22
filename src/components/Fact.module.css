@@ -1,0 +1,21 @@
+.sign {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--mantine-color-dimmed);
+}
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.facts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.mark {
+  flex-shrink: 0;
+  color: var(--mantine-color-text);
+}

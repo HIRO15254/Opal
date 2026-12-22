@@ -31,7 +31,10 @@ export function useDds(req: DdsRequest | null): State {
       worker.terminate();
     };
     worker.onerror = (e) => {
-      setState({ key, value: { status: "error", message: e.message || "Solver failed to load" } });
+      setState({
+        key,
+        value: { status: "error", message: e.message || "ソルバーを読み込めませんでした" },
+      });
       worker.terminate();
     };
     // The worker validates the JSON, so the effect depends on the key alone.

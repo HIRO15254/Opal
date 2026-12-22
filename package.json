@@ -18,6 +18,7 @@
     "postinstall": "void prepare"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.29",
     "@mantine/core": "10.0.0-alpha.0",
     "@mantine/hooks": "10.0.0-alpha.0",
     "@tabler/icons-react": "^3.55.0",

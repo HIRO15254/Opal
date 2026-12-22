@@ -3,32 +3,64 @@
 // `odds`; everything else is rebuilt here from the board in the database.
 import { z } from "zod";
 import type { Seat } from "../bridge";
-import { nextSeat, parseContract, parsePlay, toSeat } from "../bridge";
+import { contractText, nextSeat, parseContract, parsePlay, toSeat } from "../bridge";
 import type { ClaudeResult, Message, SystemBlock } from "../claude";
 import { callClaude, ClaudeError } from "../claude";
 import type { Effort, ModelId } from "../claude-models";
 import { costUsd, DEFAULT_MODEL, usdText } from "../claude-models";
 import { assertBudget, recordUsage } from "../claude-usage";
+import { unitOf } from "../score";
 import type { DdCard } from "./dd";
 import { buildFacts } from "./facts";
-import type { Claim, ReadCard, ReviewBoard } from "./info";
+import type { Alternative, Claim, ReadCard, ReviewBoard } from "./info";
 import { buildInfo, listCalls } from "./info";
-import { FUNBRIDGE_OPPONENTS, FUNBRIDGE_RULES, SAYC } from "./knowledge";
+import { cardText, FUNBRIDGE_OPPONENTS, FUNBRIDGE_RULES, SAYC } from "./knowledge";
 import type { Odds } from "./odds";
-import type { Review } from "./prompt";
-import { buildRetryPrompt, buildReviewSystem, parseReview } from "./prompt";
+import type { DecisionKey, Review, Thread } from "./prompt";
+import {
+  JAPANESE,
+  buildQuestionPrompt,
+  buildRetryPrompt,
+  buildReviewSystem,
+  decisionLabel,
+  parseReview,
+  reviewMessage,
+} from "./prompt";
 import { buildReadPrompt, buildReadSystem, parseRead } from "./read";
+import type { Sim } from "./sim";
 import type { OwnedBoard } from "./store";
 
 export const REVIEW_MODEL: ModelId = DEFAULT_MODEL;
 const MAX_ATTEMPTS = 2;
+// The review and the questions about it share the system prompt, and so its cache.
+const REVIEW_SYSTEM = buildReviewSystem({
+  card: cardText(SAYC),
+  opponents: FUNBRIDGE_OPPONENTS,
+  rules: FUNBRIDGE_RULES,
+  learned: [],
+  language: JAPANESE,
+});
 
 const CardName = z.string().regex(/^[SHDC][2-9TJQKA]$/);
 const SeatName = z.enum(["N", "E", "S", "W"]);
 const Tricks = z.number().min(0).max(13);
 const Chance = z.number().min(0).max(1);
+// A loss in IMPs, in the net share of deals or in tricks; it can be a little below zero.
+const Loss = z.number().min(-24).max(24);
+const SuitName = z.enum(["S", "H", "D", "C"]);
+const Holding = z.string().regex(/^[2-9TJQKA]{0,13}$/);
+const Line = {
+  contract: z.string().regex(/^[1-7](NT|[SHDC])(XX|X)?$/),
+  declarer: SeatName,
+  make: Chance,
+  tricks: Tricks,
+  score: z.number().min(-8000).max(8000),
+};
 
-/** What the browser computed with the double dummy solver: analysePlay's and analyseOdds' results. */
+/**
+ * What the browser computed with the double dummy solver: analysePlay's and analyseOdds' results,
+ * and simulate's for the calls with an alternative.
+ */
 export const SOLVED = {
   cards: z
     .array(
@@ -48,12 +80,12 @@ export const SOLVED = {
   odds: z
     .array(
       z.object({
-        deals: z.number().int().min(1).max(2000),
-        loose: z.number().int().min(0).max(2000),
+        deals: z.number().int().min(1).max(8000),
+        loose: z.number().int().min(0).max(8000),
+        // Odds the lab kept from before the scoring was used have no unit.
+        unit: z.enum(["imp", "mp"]).optional(),
         options: z
-          .array(
-            z.object({ card: CardName, tricks: Tricks, goal: Chance, loss: Tricks, sure: Tricks }),
-          )
+          .array(z.object({ card: CardName, tricks: Tricks, goal: Chance, loss: Loss, sure: Loss }))
           .min(1)
           .max(13),
         seats: z
@@ -64,7 +96,7 @@ export const SOLVED = {
               lengths: z
                 .array(
                   z.object({
-                    suit: z.enum(["S", "H", "D", "C"]),
+                    suit: SuitName,
                     length: z.number().int().min(0).max(13),
                     chance: Chance,
                   }),
@@ -74,9 +106,60 @@ export const SOLVED = {
           )
           .max(3),
         honors: z.array(z.object({ card: CardName, seat: SeatName, chance: Chance })).max(20),
+        why: z
+          .object({
+            against: CardName,
+            when: z.union([
+              z.object({ seat: SeatName, card: CardName, holds: z.boolean() }),
+              z.object({
+                seat: SeatName,
+                suit: SuitName,
+                length: z.tuple([z.number().int().min(0).max(13), z.number().int().min(0).max(13)]),
+              }),
+            ]),
+            share: Chance,
+            loss: Loss,
+            otherwise: Loss,
+            example: z.object({
+              hands: z
+                .array(
+                  z.object({
+                    seat: SeatName,
+                    hand: z.object({ S: Holding, H: Holding, D: Holding, C: Holding }),
+                  }),
+                )
+                .max(3),
+              played: Tricks,
+              best: Tricks,
+            }),
+          })
+          .nullable()
+          .optional(),
       }),
     )
     .max(52),
+  sims: z
+    .array(
+      z.object({
+        call: z.number().int().min(1).max(200),
+        deals: z.number().int().min(1).max(2000),
+        loose: z.number().int().min(0).max(2000),
+        unit: z.enum(["imp", "mp"]),
+        played: z.object(Line),
+        options: z
+          .array(
+            z.object({
+              ...Line,
+              bid: z.string().regex(/^(Pass|X|XX|[1-7](NT|[SHDC]))$/),
+              gain: Loss,
+              sure: Loss,
+            }),
+          )
+          .min(1)
+          .max(3),
+      }),
+    )
+    .max(3),
 };
 
 const Certain = z.enum(["agreed", "inferred"]);
@@ -118,6 +201,7 @@ export const SAVED_LAB = z.object({
     inferred: Setting,
     fine: Setting,
     mistake: Setting,
+    unit: z.enum(["imp", "mp"]).optional(),
   }),
   results: z
     .array(
@@ -137,11 +221,11 @@ async function ask<T>(a: {
   userId: string;
   effort: Effort;
   system: Array<SystemBlock>;
-  prompt: string;
+  messages: Array<Message>;
   check: (text: string) => Checked<T>;
 }): Promise<{ value: T; costUsd: number }> {
   await assertBudget();
-  const messages: Array<Message> = [{ role: "user", content: a.prompt }];
+  const messages = [...a.messages];
   const record = (result: ClaudeResult, ok: boolean, error: string | null) =>
     recordUsage({
       userId: a.userId,
@@ -183,15 +267,20 @@ async function ask<T>(a: {
   }
 }
 
+interface Reading {
+  reading: Array<ReadCard>;
+  alternatives: Array<Alternative>;
+}
+
 /**
- * What each call of the auction shows under the system card of the caller's side. Claude sees the
- * calls, no hand.
+ * What each call of the auction shows under the system card of the caller's side, and the
+ * contracts other calls of the user would have led to. Claude sees the calls, no hand.
  */
 export async function readAuction(
   userId: string,
   board: ReviewBoard,
   hero: Seat,
-): Promise<{ reading: Array<ReadCard>; costUsd: number }> {
+): Promise<Reading & { costUsd: number }> {
   const auction = listCalls(board.auction);
   if (!auction) {
     throw new ClaudeError("このボードにはオークションの記録がありません");
@@ -199,19 +288,30 @@ export async function readAuction(
   const { value, costUsd: cost } = await ask({
     userId,
     effort: "low",
-    system: buildReadSystem({ card: SAYC, opponents: FUNBRIDGE_OPPONENTS, rules: FUNBRIDGE_RULES }),
-    prompt: buildReadPrompt({
-      dealer: auction.dealer,
-      vulnerable: board.vulnerable,
-      hero,
-      calls: auction.calls,
+    system: buildReadSystem({
+      card: cardText(SAYC),
+      opponents: FUNBRIDGE_OPPONENTS,
+      rules: FUNBRIDGE_RULES,
     }),
-    check: (text): Checked<Array<ReadCard>> => {
-      const read = parseRead(text, auction.calls);
-      return read.ok ? { ok: true, value: read.cards } : read;
+    messages: [
+      {
+        role: "user",
+        content: buildReadPrompt({
+          dealer: auction.dealer,
+          vulnerable: board.vulnerable,
+          hero,
+          calls: auction.calls,
+        }),
+      },
+    ],
+    check: (text): Checked<Reading> => {
+      const read = parseRead(text, auction.calls, hero);
+      return read.ok
+        ? { ok: true, value: { reading: read.cards, alternatives: read.alternatives } }
+        : read;
     },
   });
-  return { reading: value, costUsd: cost };
+  return { ...value, costUsd: cost };
 }
 
 // The cards of the play in order, as "seat + card"; a trick cut short by a claim ends at its gap.
@@ -232,16 +332,19 @@ function playOf(board: ReviewBoard): Array<string> {
 }
 
 /**
- * The review of every call and card the user chose. `cards` and `odds` come from the browser:
- * they must be about this board's play and cover each decision's legal cards, or nothing is asked.
+ * The review of every call and card the user chose. `cards`, `odds` and `sims` come from the
+ * browser: they must be about this board's play at its scoring, cover each decision's legal cards
+ * and compare only the alternatives the reading named, or nothing is asked.
  */
 export async function writeReview(a: {
   userId: string;
   owned: OwnedBoard;
   reading: Array<ReadCard>;
+  alternatives: Array<Alternative>;
   cards: Array<DdCard>;
   odds: Array<Odds>;
-}): Promise<{ review: Review; claims: Array<Claim>; costUsd: number }> {
+  sims: Array<Sim>;
+}): Promise<{ review: Review; claims: Array<Claim>; sheet: string; costUsd: number }> {
   const { board } = a.owned;
   const info = buildInfo({
     board,
@@ -252,33 +355,79 @@ export async function writeReview(a: {
   if (!info) {
     throw new ClaudeError("このボードにはレビューできるコントラクトとオークションがありません");
   }
+  const unit = unitOf(a.owned.scoring);
   const solved =
     a.cards.map((c) => c.seat + c.card).join() === playOf(board).join() &&
     a.odds.length === info.views.length &&
     info.views.every((v, i) => {
       const legal = info.cards.find((c) => c.n === v.n)?.legal ?? [];
       const { options } = a.odds[i];
-      return options.length === legal.length && options.every((o) => legal.includes(o.card));
-    });
+      return (
+        a.odds[i].unit === unit &&
+        options.length === legal.length &&
+        options.every((o) => legal.includes(o.card))
+      );
+    }) &&
+    a.sims.every(
+      (s) =>
+        s.unit === unit &&
+        info.calls[s.call - 1]?.hero &&
+        s.played.contract === contractText(info.contract) &&
+        s.played.declarer === info.declarer &&
+        s.options.every((o) =>
+          a.alternatives.some(
+            (x) => x.call === s.call && x.bid === o.bid && x.declarer === o.declarer,
+          ),
+        ),
+    );
   if (!solved) {
     throw new ClaudeError("計算結果がこのボードのプレイと一致しません。もう一度お試しください");
   }
-  const facts = buildFacts({ info, scoring: a.owned.scoring, odds: a.odds });
+  const facts = buildFacts({ info, scoring: a.owned.scoring, odds: a.odds, sims: a.sims });
   const { value, costUsd: cost } = await ask({
     userId: a.userId,
     effort: "medium",
-    system: buildReviewSystem({
-      card: SAYC,
-      opponents: FUNBRIDGE_OPPONENTS,
-      rules: FUNBRIDGE_RULES,
-      learned: [],
-      language: "Japanese",
-    }),
-    prompt: facts.sheet,
+    system: REVIEW_SYSTEM,
+    messages: [{ role: "user", content: facts.sheet }],
     check: (text): Checked<Review> => {
-      const parsed = parseReview(text, facts, []);
+      const parsed = parseReview(text, facts, SAYC.rules);
       return parsed.ok ? { ok: true, value: parsed.review } : parsed;
     },
   });
-  return { review: value, claims: info.claims, costUsd: cost };
+  return { review: value, claims: info.claims, sheet: facts.sheet, costUsd: cost };
+}
+
+/**
+ * Claude's answer to the user's question about one decision of a review. The conversation is the
+ * review as it was written: the sheet, the review, then the earlier questions on the decision.
+ */
+export async function answerQuestion(a: {
+  userId: string;
+  sheet: string;
+  review: Review;
+  thread: Thread | null;
+  decision: DecisionKey;
+  question: string;
+}): Promise<{ answer: string; costUsd: number }> {
+  const label = decisionLabel(a.review, a.decision);
+  if (!label) {
+    throw new ClaudeError("この判断はレビューにありません");
+  }
+  const { value, costUsd: cost } = await ask({
+    userId: a.userId,
+    effort: "low",
+    system: REVIEW_SYSTEM,
+    messages: [
+      { role: "user", content: a.sheet },
+      { role: "assistant", content: reviewMessage(a.review) },
+      ...(a.thread?.turns ?? []).flatMap((t): Array<Message> => [
+        { role: "user", content: buildQuestionPrompt(label, t.question) },
+        { role: "assistant", content: t.answer },
+      ]),
+      { role: "user", content: buildQuestionPrompt(label, a.question) },
+    ],
+    check: (text): Checked<string> =>
+      text.trim() ? { ok: true, value: text.trim() } : { ok: false, issues: ["output: empty"] },
+  });
+  return { answer: value, costUsd: cost };
 }

@@ -1,3 +1,4 @@
+import { getAuthenticatorName } from "@better-auth/passkey";
 import { HTTPException } from "hono/http-exception";
 import type { InferProps } from "void";
 import { defineHandler, defineHead } from "void";
@@ -12,7 +13,12 @@ export type Props = InferProps<typeof loader>;
 
 export const loader = defineHandler(async (c) => {
   const user = requireAuth(c, { throwRedirect: "/login" });
-  const accounts = await getAuth(c).api.listUserAccounts({ headers: c.req.raw.headers });
+  const { api } = getAuth(c);
+  const headers = c.req.raw.headers;
+  const [accounts, passkeys] = await Promise.all([
+    api.listUserAccounts({ headers }),
+    api.listPasskeys({ headers }),
+  ]);
   // Google 連携に失敗すると、Better Auth が /settings?error=<コード> に戻す
   const linkError = c.req.query("error");
   return {
@@ -21,13 +27,20 @@ export const loader = defineHandler(async (c) => {
       password: accounts.some((a) => a.providerId === "credential"),
       google: accounts.some((a) => a.providerId === "google"),
     },
+    // A passkey registered without a name is labelled by its authenticator (AAGUID), when known.
+    passkeys: passkeys.map((p) => ({
+      id: p.id,
+      label: p.name || getAuthenticatorName(p.aaguid) || "パスキー",
+      // UTC date, so that the server and the browser render the same text.
+      createdAt: new Date(p.createdAt).toISOString().slice(0, 10),
+    })),
     linkError: linkError ? googleErrorMessage(linkError) : null,
     tokens: await listApiTokens(user.id),
     claudeUsage: isAdmin(user) ? await usageByMonth() : null,
   };
 });
 
-export const head = defineHead(() => ({ title: "Settings" }));
+export const head = defineHead(() => ({ title: "設定" }));
 
 export const actions = {
   // Google だけで登録したアカウントにパスワードを足す（Better Auth の setPassword はサーバー専用）。
@@ -43,7 +56,7 @@ export const actions = {
       });
     } catch (error) {
       throw new HTTPException(400, {
-        message: error instanceof Error ? error.message : "Could not set the password",
+        message: error instanceof Error ? error.message : "パスワードを設定できませんでした",
         cause: error,
       });
     }

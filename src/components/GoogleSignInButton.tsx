@@ -1,6 +1,7 @@
-import { Alert, Divider, Stack } from "@mantine/core";
+import { Alert } from "@mantine/core";
 import { useState } from "react";
-import { auth } from "void/client";
+import { auth } from "../lib/auth-client";
+import { authErrorMessage } from "../lib/auth-messages";
 import { ActionButton } from "./ActionButton";
 
 function GoogleIcon() {
@@ -28,20 +29,15 @@ function GoogleIcon() {
 
 /**
  * Google でログインするボタン（ログイン・新規登録画面の下に置く）。
- * 押すと Google の画面へ移動し、戻ってきたら /tournaments を開く。
+ * 押すと Google の画面へ移動し、戻ってきたら 「見直す」を開く。
  * Google 側で失敗した場合は /login?error=... に戻る（login.server.ts で表示）。
  */
 export function GoogleSignInButton({ label }: { label: string }) {
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <Stack mt="lg" gap="md">
-      <Divider label="or" labelPosition="center" />
-      {error && (
-        <Alert color="red" variant="light">
-          {error}
-        </Alert>
-      )}
+    <>
+      {error && <Alert color="red">{error}</Alert>}
       <ActionButton
         variant="default"
         fullWidth
@@ -51,16 +47,16 @@ export function GoogleSignInButton({ label }: { label: string }) {
           // 成功するとブラウザが Google へ移動するので、ボタンは移動するまで loading のまま。
           const { error } = await auth.signIn.social({
             provider: "google",
-            callbackURL: "/tournaments",
+            callbackURL: "/",
             errorCallbackURL: "/login",
           });
           if (error) {
-            setError(error.message ?? "Could not start Google sign-in");
+            setError(authErrorMessage(error, "Googleでのログインを始められませんでした"));
           }
         }}
       >
         {label}
       </ActionButton>
-    </Stack>
+    </>
   );
 }

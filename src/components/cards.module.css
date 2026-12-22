@@ -1,0 +1,59 @@
+.suit {
+  display: inline-block;
+  width: 0.92em;
+  height: 0.92em;
+  vertical-align: -0.09em;
+  fill: currentColor;
+  flex-shrink: 0;
+}
+
+.text {
+  white-space: nowrap;
+}
+/* One width whatever the contract, so that they line up and are known by their shape. It holds
+   3NTXX. */
+.contract {
+  display: inline-block;
+  width: 3.4em;
+  border: 1px solid light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-3));
+  border-radius: 0.36em;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  white-space: nowrap;
+}
+.contract > small {
+  font-size: 0.72em;
+}
+.list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  column-gap: 0.55em;
+}
+
+.hand {
+  display: inline-flex;
+  flex-wrap: wrap;
+  column-gap: 0.6em;
+}
+
+/* A reference in prose: what it names is behind it. */
+.ref {
+  display: inline;
+  padding: 0 0.3em;
+  border: 0;
+  border-radius: 0.36em;
+  background: var(--mantine-color-default-hover);
+  color: var(--mantine-color-dimmed);
+  font: inherit;
+  font-size: 0.86em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+button.ref {
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}

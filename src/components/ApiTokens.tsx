@@ -1,11 +1,13 @@
-import { Alert, Button, Card, CopyButton, Group, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Code, CopyButton, Group, Stack, Text, TextInput } from "@mantine/core";
 import { action, useRouter } from "@void/react";
 import { useActionState, useState } from "react";
-import { fetch, FetchError } from "void/client";
+import { fetch } from "void/client";
 import { TOKEN_NAME_MAX } from "../lib/api-token";
+import { errorText } from "../lib/fetch-error";
 import { formString } from "../lib/form-data";
 import { ActionButton } from "./ActionButton";
 import { SubmitButton } from "./SubmitButton";
+import { Block } from "./ui";
 
 type Token = {
   id: number;
@@ -17,7 +19,7 @@ type Token = {
 
 type State = { error: string | null; created: { name: string; token: string } | null };
 
-/** Settings card: create and revoke the tokens the Funbridge History Exporter uses. */
+/** Creates and revokes the tokens the Funbridge History Exporter sends boards with. */
 export function ApiTokens({ tokens }: { tokens: Array<Token> }) {
   const router = useRouter();
   const [revokeError, setRevokeError] = useState<string | null>(null);
@@ -30,95 +32,74 @@ export function ApiTokens({ tokens }: { tokens: Array<Token> }) {
         await router.refresh({ resolveOn: "data" });
         return { error: null, created: { name, token } };
       } catch (error) {
-        return {
-          error: error instanceof FetchError ? error.message : "Could not create the token",
-          created: null,
-        };
+        return { error: errorText(error), created: null };
       }
     },
     { error: null, created: null },
   );
 
   return (
-    <Card withBorder padding="md">
-      <Stack gap="sm">
-        <Stack gap={2}>
-          <Text fw={600}>API tokens</Text>
-          <Text fz="sm" c="dimmed">
-            Paste a token into the Funbridge History Exporter&apos;s settings to send tournaments to
-            Opal as they are exported.
-          </Text>
-        </Stack>
-
-        {(state.error ?? revokeError) && (
-          <Alert color="red" variant="light">
-            {state.error ?? revokeError}
-          </Alert>
-        )}
+    <Block
+      title="拡張機能から送る"
+      note="トークンをFunbridge History Exporterの設定に貼ると、打ったボードが直接届きます。"
+    >
+      <Stack>
+        {(state.error ?? revokeError) && <Alert color="red">{state.error ?? revokeError}</Alert>}
         {state.created && (
-          <Alert color="green" variant="light" title={`Token "${state.created.name}" created`}>
-            <Stack gap="xs">
-              <Text fz="sm">Copy it now. It is not shown again.</Text>
-              <Group gap="xs" wrap="nowrap">
-                <Text ff="monospace" fz="xs" style={{ wordBreak: "break-all" }}>
-                  {state.created.token}
-                </Text>
-                <CopyButton value={state.created.token}>
-                  {({ copied, copy }) => (
-                    <Button size="xs" variant="light" onClick={copy}>
-                      {copied ? "Copied" : "Copy"}
-                    </Button>
-                  )}
-                </CopyButton>
-              </Group>
+          <Alert color="green" title={`「${state.created.name}」を作りました`}>
+            <Stack gap="xs" align="flex-start">
+              表示は今だけです。コピーしてください。
+              <Code style={{ wordBreak: "break-all" }}>{state.created.token}</Code>
+              <CopyButton value={state.created.token}>
+                {({ copied, copy }) => (
+                  <Button size="xs" onClick={copy}>
+                    {copied ? "コピーしました" : "コピー"}
+                  </Button>
+                )}
+              </CopyButton>
             </Stack>
           </Alert>
         )}
-
         {tokens.map((t) => (
           <Group key={t.id} justify="space-between" wrap="nowrap">
-            <Stack gap={0}>
-              <Text fz="sm" fw={500}>
-                {t.name}{" "}
-                <Text span ff="monospace" fz="xs" c="dimmed">
-                  …{t.hint}
-                </Text>
+            <div>
+              <Text fz="sm" fw={600}>
+                {t.name}
               </Text>
               {/* Stored as UTC "YYYY-MM-DD HH:MM:SS"; the date part renders the same on server and browser. */}
               <Text fz="xs" c="dimmed">
-                Created {t.createdAt.slice(0, 10)} ·{" "}
-                {t.lastUsedAt ? `last used ${t.lastUsedAt.slice(0, 10)}` : "never used"}
+                …{t.hint}・{t.createdAt.slice(0, 10)} に作成・
+                {t.lastUsedAt ? `最後の使用 ${t.lastUsedAt.slice(0, 10)}` : "未使用"}
               </Text>
-            </Stack>
+            </div>
             <ActionButton
               size="xs"
               variant="default"
-              color="red"
               action={async () => {
                 // action() returns 4xx as { ok: false } instead of throwing.
                 const res = await action("/settings?revokeToken", { data: { id: t.id } });
                 setRevokeError(res.ok ? null : res.error.message);
               }}
             >
-              Revoke
+              取り消す
             </ActionButton>
           </Group>
         ))}
-
         <form action={create}>
-          <Group align="flex-end" wrap="nowrap">
+          <Group align="flex-end" gap="xs" wrap="nowrap">
             <TextInput
               name="name"
-              label="New token name"
-              placeholder="Chrome on my laptop"
+              label="新しいトークンの名前"
+              placeholder="ノートPCのChrome"
               required
+              withAsterisk={false}
               maxLength={TOKEN_NAME_MAX}
-              style={{ flex: 1 }}
+              flex={1}
             />
-            <SubmitButton>Create</SubmitButton>
+            <SubmitButton variant="default">作る</SubmitButton>
           </Group>
         </form>
       </Stack>
-    </Card>
+    </Block>
   );
 }

@@ -1,0 +1,45 @@
+/* Boards by judgement (down) and result (across). */
+.lane {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.field {
+  position: relative;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.field::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  border-left: 1px dashed var(--mantine-color-default-border);
+}
+.board {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 8px;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+
+  @mixin hover {
+    border-color: var(--mantine-color-text);
+  }
+}
+.board[data-graded] {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--at) 30%, var(--mantine-color-body));
+
+  @mixin hover {
+    border-color: var(--at);
+  }
+}

@@ -4,7 +4,7 @@ export default defineConfig({
   head: {
     titleTemplate: "%s | Opal",
     meta: [
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "description", content: "Opal: review your Funbridge tournaments" },
     ],
     link: [{ rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],

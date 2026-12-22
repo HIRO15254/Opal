@@ -1,0 +1,171 @@
+/* The rows share their columns, so that every contract, grade and result lines up. The space
+   between columns belongs to the cells: a column nobody uses takes none. */
+.list {
+  display: grid;
+  grid-template-columns:
+    [no] auto [side] auto [contract] auto [declarer] auto [landing] auto [other] auto
+    [found] minmax(min-content, 1fr) [lead] auto [raw] auto [result] auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--mantine-font-size-sm);
+}
+.row {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 34px;
+  padding-inline: 6px;
+  border-top: 1px solid var(--mantine-color-default-border);
+  white-space: nowrap;
+
+  @media (max-width: $mantine-breakpoint-md) {
+    min-height: 44px;
+  }
+
+  @mixin hover {
+    background: var(--mantine-color-default-hover);
+  }
+}
+.row > * {
+  padding-left: 12px;
+
+  @media (max-width: $mantine-breakpoint-md) {
+    padding-left: 7px;
+  }
+}
+.row > .no {
+  grid-column: no;
+  padding-left: 0;
+}
+.row:first-child {
+  border-top: 0;
+}
+.row[aria-current] {
+  border-radius: 8px;
+  background: var(--mantine-color-default-hover);
+  font-weight: 650;
+}
+.head {
+  min-height: 26px;
+  font-size: 12px;
+  color: var(--mantine-color-dimmed);
+
+  @mixin hover {
+    background: none;
+  }
+}
+
+.no {
+  min-width: 18px;
+  color: inherit;
+  font-weight: 600;
+  text-align: right;
+  text-decoration: none;
+}
+/* The whole row opens the board. */
+.no::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.side {
+  grid-column: side;
+  display: grid;
+}
+.contract {
+  grid-column: contract;
+}
+/* One letter and one figure: they need the room around them to read as columns. */
+.row > .declarer {
+  grid-column: declarer;
+  min-width: 32px;
+  padding-left: 14px;
+}
+.row > .landing {
+  grid-column: landing;
+  min-width: 38px;
+  padding-left: 14px;
+}
+/* Knockouts have no record of the tricks taken. */
+.row > .landing:empty {
+  min-width: 0;
+  padding: 0;
+}
+.other {
+  grid-column: other;
+}
+.dim {
+  color: var(--mantine-color-dimmed);
+}
+.found {
+  grid-column: found;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 5px;
+  padding-block: 3px;
+  font-size: 12px;
+}
+/* Over the link that covers the row. */
+.ask {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 32px;
+  margin-block: -4px;
+  margin-left: -8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+
+  @media (max-width: $mantine-breakpoint-md), (pointer: coarse) {
+    width: 44px;
+    height: 44px;
+    margin-left: -12px;
+  }
+
+  @mixin hover {
+    background: var(--mantine-color-default-hover);
+    color: var(--mantine-color-text);
+  }
+}
+.found > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.raw {
+  grid-column: raw;
+  text-align: right;
+
+  /* The smallest phones: the result says more. */
+  @media (max-width: 374px) {
+    display: none;
+  }
+}
+.lead {
+  grid-column: lead;
+
+  @media (max-width: $mantine-breakpoint-sm) {
+    display: none;
+  }
+}
+.result {
+  grid-column: result;
+  min-width: 46px;
+  text-align: right;
+  font-weight: 650;
+}
+/* At knockouts the two tables' points give way on a phone: the IMPs say what came of them. */
+.wide {
+  @media (max-width: $mantine-breakpoint-sm) {
+    display: none;
+  }
+}

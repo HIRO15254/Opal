@@ -9,7 +9,7 @@ import {
   parsePlay,
   resultText,
 } from "../src/lib/bridge";
-import { declarerFromAuction, parseKnockoutRounds, parsePbn } from "../src/lib/pbn";
+import { declarerFromAuction, parseKnockoutRounds, parsePbn, writePbn } from "../src/lib/pbn";
 
 const fixture = (name: string) =>
   readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
@@ -46,14 +46,16 @@ describe("parsePbn", () => {
   it("reads whether Funbridge finished the tournament and the BIC event it belongs to", () => {
     // An export without the tag (older exporters) counts as not finished.
     const [old] = parsePbn(fixture("daily.pbn"));
-    expect(old).toMatchObject({ completed: false, parentSourceId: null });
+    expect(old).toMatchObject({ completed: false, parentSourceId: null, stage: null });
     const [part] = parsePbn(
       fixture("daily.pbn").replaceAll(
         '[FunbridgeCompletion "COMPLETED"]',
-        '[FunbridgeTournamentFinished "TRUE"]\n[FunbridgeParentEventId "9001"]',
+        '[FunbridgeTournamentFinished "TRUE"]\n[FunbridgeParentEventId "9001"]\n[FunbridgeStage "FINAL"]',
       ),
     );
-    expect(part).toMatchObject({ completed: true, parentSourceId: "9001" });
+    expect(part).toMatchObject({ completed: true, parentSourceId: "9001", stage: "FINAL" });
+    // Opal's own export keeps them.
+    expect(parsePbn(writePbn(part))).toEqual([part]);
   });
 
   it("reads knockout rounds and treats a board with a contract as played", () => {

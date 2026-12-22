@@ -1,0 +1,71 @@
+// The words the review and the odds are shown in. Pure; used by pages and loaders.
+import type { Unit } from "../score";
+import { amountText } from "../score";
+import type { Grade } from "./grade";
+import type { Severity } from "./odds";
+import type { Review } from "./prompt";
+
+export const GRADE_LABEL: Record<Grade, string> = {
+  good: "好判断",
+  best: "最善",
+  fine: "良い",
+  close: "微妙",
+  questionable: "疑問",
+  mistake: "ミス",
+  blunder: "大ミス",
+};
+
+/** The annotation marks of bridge and chess columns. */
+export const GRADE_MARK: Record<Grade, string> = {
+  good: "!",
+  best: "★",
+  fine: "✓",
+  close: "≈",
+  questionable: "?!",
+  mistake: "?",
+  blunder: "??",
+};
+
+export const SEVERITY_LABEL: Record<Severity, string> = {
+  none: "なし",
+  small: "小",
+  medium: "中",
+  large: "大",
+};
+
+export const percent = (x: number) => `${Math.round(x * 100)}%`;
+
+/** A loss in words: IMPs on average, the net share of deals at matchpoints, or expected tricks. */
+export const lossText = (x: number, unit: Unit) => {
+  const amount = amountText(Math.max(0, x), unit);
+  return unit === "imp"
+    ? `平均 −${amount}`
+    : unit === "mp"
+      ? `差し引き${amount}のディールで負け`
+      : `期待 −${amount}トリック`;
+};
+
+export const gainText = (x: number, unit: Unit) =>
+  unit === "imp"
+    ? `平均 +${amountText(x, unit)}`
+    : unit === "mp"
+      ? `差し引き${amountText(x, unit)}のディールで勝ち`
+      : `期待 +${amountText(x, unit)}トリック`;
+
+/** A loss as a short figure beside a card: "−1.20 IMP", "−12%", "−0.30". */
+export const lossFigure = (x: number, unit: Unit) =>
+  x <= 0 ? "0" : `−${amountText(x, unit)}${unit === "tricks" ? "トリック" : ""}`;
+
+/** What a loss counts, for a footnote. */
+export const UNIT_NOTE: Record<Unit, string> = {
+  imp: "損失は、同じディールで推奨カードを出した場合と比べた平均IMPです。",
+  mp: "損失は、推奨カードより悪い結果になるディールの割合から、良い結果になる割合を引いたものです。",
+  tricks: "損失は期待トリックの差です。",
+};
+
+/** What a doubtful card gives up on average; "" when that is not clear of the sampling error. */
+export const costOfCard = (p: Pick<Review["play"][number], "loss" | "sure" | "unit">) =>
+  p.sure > 0 ? lossFigure(p.loss, p.unit ?? "tricks") : "";
+
+/** The longest question about a decision, in characters. */
+export const QUESTION_MAX = 500;

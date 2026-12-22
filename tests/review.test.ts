@@ -1,7 +1,16 @@
 import { readFileSync } from "node:fs";
 import { Dds, loadDds } from "bridge-dds";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { parseContract, parseDeal, parsePlay, SEATS, toSeat } from "../src/lib/bridge";
+import {
+  fieldContracts,
+  fieldTricks,
+  parseContract,
+  parseContractGroups,
+  parseDeal,
+  parsePlay,
+  SEATS,
+  toSeat,
+} from "../src/lib/bridge";
 import { parsePbn } from "../src/lib/pbn";
 import type { DdCard } from "../src/lib/review/dd";
 import { analysePlay } from "../src/lib/review/dd";
@@ -10,13 +19,17 @@ import { buildFacts } from "../src/lib/review/facts";
 import type { Hand, Info, ReadCard, Shows } from "../src/lib/review/info";
 import { buildInfo, fits } from "../src/lib/review/info";
 import type { LearnedEntry } from "../src/lib/review/knowledge";
-import { selectKnowledge } from "../src/lib/review/knowledge";
-import { frenchLeadFrom, leadFrom, returnFrom } from "../src/lib/review/leads";
+import { cardText, ruleById, SAYC, selectKnowledge } from "../src/lib/review/knowledge";
+import { agreementsAt, frenchLeadFrom, leadFrom, returnFrom } from "../src/lib/review/leads";
 import { parseIngest } from "../src/lib/review/learn";
-import type { Odds } from "../src/lib/review/odds";
-import { analyseOdds, judge } from "../src/lib/review/odds";
+import type { Drawn, Odds } from "../src/lib/review/odds";
+import { gradeOfCall, gradeOfCard, gradeOfLoss } from "../src/lib/review/grade";
+import { analyseOdds, explain, judge, rankCards, sizeOf } from "../src/lib/review/odds";
 import { parseReview } from "../src/lib/review/prompt";
 import { parseRead } from "../src/lib/review/read";
+import type { Sim } from "../src/lib/review/sim";
+import { simulate } from "../src/lib/review/sim";
+import { against, contractScore, imps } from "../src/lib/score";
 
 // South defends 1NT by East (1C - 1H - 1NT): leads D8, wins the DA at trick 2 when North returns
 // the D5, then switches to clubs (#9 CK) and later cashes the SA (#17).
@@ -72,9 +85,9 @@ beforeAll(async () => {
     throw new Error("fixture board has nothing to review");
   }
   info = built;
-  odds = [...analyseOdds(solver, info, 40).values()];
-  facts = buildFacts({ info, scoring: tournament.scoring, odds });
-}, 120_000);
+  odds = [...analyseOdds(solver, info, "imp", 40).values()];
+  facts = buildFacts({ info, scoring: tournament.scoring, odds, sims: [] });
+}, 240_000);
 
 describe("analysePlay", () => {
   it("finds the cards that cost a trick and what would have kept it", () => {
@@ -116,20 +129,44 @@ describe("analysePlay", () => {
 
 describe("lead agreements", () => {
   it.each([
-    ["AJ87", false, "7"], // fourth best with an honor
-    ["9532", false, "5"], // second highest without one
-    ["KQ52", true, "K"], // top of touching honors against a suit
-    ["KQ52", false, "2"], // two honors are not a sequence against notrump
-    ["KQT5", false, "K"],
-    ["KJT3", false, "J"], // top of an interior sequence
-    ["QJ5", false, "Q"],
-    ["Q52", false, "2"],
-    ["852", true, "2"],
-    ["852", false, "8"],
-    ["AK5", true, "A"],
-    ["95", false, "9"],
-  ])("leads from %s (suit contract: %s) the %s", (holding, suitContract, rank) => {
-    expect(leadFrom(holding, suitContract)).toBe(rank);
+    ["AJ87", false, "7", "L1"], // fourth best with an honor
+    ["9532", false, "5", "L2"], // second highest without one
+    ["KQ52", true, "K", "L4"], // top of touching honors against a suit
+    ["KQ52", false, "2", "L1"], // two honors are not a sequence against notrump
+    ["KQT5", false, "K", "L4"],
+    ["KJT3", false, "J", "L5"], // top of an interior sequence
+    ["QJ5", false, "Q", "L4"],
+    ["Q52", false, "2", "L3"],
+    ["852", true, "2", "L3"],
+    ["852", false, "8", "L3"],
+    ["AK5", true, "A", "L4"],
+    ["95", false, "9", "L6"],
+  ])("leads from %s (suit contract: %s) the %s by %s", (holding, suitContract, rank, rule) => {
+    expect(leadFrom(holding, suitContract)).toEqual({ rank, rule });
+  });
+
+  it("shows a section an older review cites as its rules together", () => {
+    expect(ruleById(SAYC, "S12-2")?.title).toBe("1NT オーバーコール");
+    const section = ruleById(SAYC, "S12");
+    expect(section?.title).toBe("相手のオープニングのあと");
+    expect(section?.body).toContain("1NT オーバーコール：");
+    expect(section?.body).toContain("マイケルズ：");
+    expect(ruleById(SAYC, "constructor")).toBeNull();
+  });
+
+  it("lists each section once, above its rules", () => {
+    const text = cardText(SAYC);
+    expect(text.split("\n").filter((l) => l.startsWith("S12 "))).toEqual([
+      "S12 相手のオープニングのあと",
+    ]);
+    expect(text.indexOf("S12 ")).toBeLessThan(text.indexOf("[S12-1]"));
+  });
+
+  it("names only rules the system card has", () => {
+    const ids = new Set(SAYC.rules.map((r) => r.id));
+    expect(
+      ["L1", "L2", "L3", "L4", "L5", "L6", "D1", "D2", "D3", "D4"].every((id) => ids.has(id)),
+    ).toBe(true);
   });
 
   it("returns the top of two cards left and the original fourth best of more", () => {
@@ -157,6 +194,68 @@ describe("lead agreements", () => {
     ["KQ52", true, "K"],
   ])("the opponents lead from %s (suit contract: %s) the %s", (holding, suitContract, rank) => {
     expect(frenchLeadFrom(holding, suitContract)).toBe(rank);
+  });
+});
+
+// South defends; East declares, so West is dummy and North is partner.
+const at = (o: Partial<Parameters<typeof agreementsAt>[0]>) =>
+  agreementsAt({
+    hand: { S: "KQ5", H: "J842", D: "T7", C: "" },
+    seat: "S",
+    trumps: null,
+    sofar: [],
+    leads: [],
+    gone: [],
+    ...o,
+  });
+
+describe("carding agreements", () => {
+  it("on a later lead: the agreed card in a new suit, the return in partner's, none in theirs", () => {
+    const leads = [
+      { seat: "N" as const, suit: "D" as const },
+      { seat: "E" as const, suit: "H" as const },
+    ];
+    expect(at({ leads }).agreements).toEqual([
+      { suit: "S", allowed: ["SK"], rule: "L4" },
+      { suit: "D", allowed: ["DT"], rule: "D1" },
+    ]);
+  });
+
+  it("third on partner's lead with equal honors that win: never the higher of them", () => {
+    const hand = { S: "", H: "KQ3", D: "", C: "" };
+    const sofar = [
+      { seat: "N" as const, card: "H4" },
+      { seat: "E" as const, card: "H7" },
+    ];
+    expect(at({ hand, sofar })).toEqual({
+      agreements: [{ suit: "H", allowed: ["HQ", "H3"], rule: "D2" }],
+      attitude: true,
+    });
+    // The queen is gone, so the king and the jack are equal.
+    expect(at({ hand: { ...hand, H: "KJ3" }, sofar, gone: ["HQ"] }).agreements[0]?.allowed).toEqual(
+      ["HJ", "H3"],
+    );
+    // Second hand took the trick with the ace: nothing to win, only a signal.
+    expect(at({ hand, sofar: [sofar[0], { seat: "E", card: "HA" }] })).toEqual({
+      agreements: [],
+      attitude: true,
+    });
+  });
+
+  it("gives count on declarer's first round of a side suit with small cards only", () => {
+    const lead = [{ seat: "E" as const, card: "C2" }];
+    const count = (C: string, o: Partial<Parameters<typeof agreementsAt>[0]> = {}) =>
+      at({ hand: { S: "", H: "", D: "", C }, sofar: lead, ...o }).agreements;
+    expect(count("8643")).toEqual([{ suit: "C", allowed: ["C8", "C6", "C4"], rule: "D3" }]);
+    expect(count("864")).toEqual([{ suit: "C", allowed: ["C4"], rule: "D3" }]);
+    expect(count("Q84")).toEqual([]);
+    expect(count("864", { gone: ["C5"] })).toEqual([]);
+    expect(count("864", { trumps: "C" })).toEqual([]);
+  });
+
+  it("leaves a discard to the review as an attitude signal", () => {
+    const sofar = [{ seat: "E" as const, card: "C2" }];
+    expect(at({ sofar })).toEqual({ agreements: [], attitude: true });
   });
 });
 
@@ -212,7 +311,12 @@ describe("buildInfo", () => {
     const [lead, , switched, , cash] = info.views;
     // Before dummy comes down three hands are hidden and the lead agreements apply.
     expect(lead.hidden.map((h) => h.seat)).toEqual(["N", "E", "W"]);
-    expect(lead.systemic).toEqual(["S2", "H9", "D7", "C2"]);
+    expect(lead.agreements.map((g) => [g.allowed, g.rule])).toEqual([
+      [["S2"], "L3"],
+      [["H9"], "L6"],
+      [["D7"], "L1"],
+      [["C2"], "L1"],
+    ]);
     expect(lead.claims).toEqual(["I1", "I2", "I3", "I4"]);
     expect(switched.visible).toEqual([
       { seat: "S", hand: { S: "AT2", H: "95", D: "J7", C: "KQ32" } },
@@ -233,7 +337,28 @@ describe("buildInfo", () => {
 describe("analyseOdds", () => {
   it("draws the same deals for the same decision every time", () => {
     const late = { ...info, views: info.views.slice(4) };
-    expect([...analyseOdds(solver, late, 40).values()]).toEqual(odds.slice(4));
+    expect([...analyseOdds(solver, late, "imp", 40).values()]).toEqual(odds.slice(4));
+  });
+
+  it("draws more deals only while the played card's verdict is open, up to four times", () => {
+    // A quarter of the deals before dummy is seen.
+    expect(odds[0].deals).toBeGreaterThanOrEqual(10);
+    expect(odds[0].deals).toBeLessThanOrEqual(40);
+    for (const o of odds.slice(1)) {
+      expect(o.unit).toBe("imp");
+      expect(o.deals).toBeGreaterThanOrEqual(40);
+      expect(o.deals).toBeLessThanOrEqual(160);
+    }
+  });
+
+  it("says on which layout a card that loses does so", () => {
+    // #17: South cashes the SA instead of going on with diamonds.
+    const why = judgedAt(17)?.why;
+    expect(why && judgedAt(17)?.indicated).toContain(why?.against);
+    expect(why?.loss).toBeGreaterThan(Math.max(0, why?.otherwise ?? 0));
+    expect(why?.share).toBeGreaterThan(0);
+    expect(why?.example.best).toBeGreaterThan(why?.example.played ?? 13);
+    expect(why?.example.hands.map((h) => h.seat).sort()).toEqual(["E", "N"]);
   });
 
   it("deals the hidden hands only cards that fit what was seen and claimed", () => {
@@ -286,7 +411,7 @@ describe("analyseOdds", () => {
       unseen: [],
     };
     expect(view).toMatchObject({ n: 2, seat: "S" });
-    const [solved] = analyseOdds(solver, { ...built, views: [view] }, 1).values();
+    const [solved] = analyseOdds(solver, { ...built, views: [view] }, "imp", 1).values();
     expect(Object.fromEntries(solved.options.map((o) => [o.card, o.tricks]))).toEqual({
       C3: played[1].before,
       C4: played[1].before,
@@ -304,6 +429,198 @@ const option = (card: string, loss: number, sure: number) => ({
 
 const judgedAt = (n: number) => facts.cards[n - 1].judged;
 
+const pointsOf = (contract: string, vulnerable: boolean, tricks: number) => {
+  const c = parseContract(contract);
+  return c ? contractScore(c, vulnerable, tricks) : Number.NaN;
+};
+
+// A hidden hand of spades only, with every card dealt still held.
+const spadesOnly = (spades: string): Drawn => {
+  const h = { S: spades, H: "", D: "", C: "" };
+  return { left: h, dealt: h };
+};
+
+describe("scoring", () => {
+  it.each([
+    ["4S", false, 10, 420],
+    ["4S", true, 10, 620],
+    ["3NT", false, 10, 430],
+    ["2H", false, 10, 170],
+    ["4SX", true, 8, -500],
+    ["4SX", false, 7, -500],
+    ["1NTXX", true, 7, 760],
+    ["2HX", false, 9, 570],
+    ["6NT", true, 12, 1440],
+    ["7C", false, 13, 1440],
+    ["3NT", true, 8, -100],
+  ])("scores %s (vulnerable: %s) with %i tricks as %i", (contract, vulnerable, tricks, points) => {
+    expect(pointsOf(contract, vulnerable, tricks)).toBe(points);
+  });
+
+  it("turns a difference in points into IMPs", () => {
+    expect([10, 20, 50, 420, -620, 4000].map(imps)).toEqual([0, 1, 2, 9, -12, 24]);
+  });
+
+  it("counts only who did better at matchpoints", () => {
+    expect([against("mp", 430, 420), against("mp", -50, 400), against("mp", 90, 90)]).toEqual([
+      1, -1, 0,
+    ]);
+    expect(against("imp", 400, -50)).toBe(10);
+  });
+});
+
+describe("rankCards", () => {
+  // 3NT not vulnerable: the safe card always takes nine tricks; the other takes ten on eight
+  // deals in ten and goes down on the rest.
+  const per = new Map([
+    ["HA", Array.from({ length: 10 }, (_, d) => (d < 8 ? 10 : 8))],
+    ["H2", Array.from({ length: 10 }, () => 9)],
+  ]);
+  const game = parseContract("3NT");
+  const score = (won: number) => (game ? contractScore(game, false, won) : 0);
+
+  it("prefers the safety play at IMPs although it takes fewer tricks", () => {
+    const { options } = rankCards(per, "imp", score, 9);
+    expect(options.map((o) => o.card)).toEqual(["H2", "HA"]);
+    expect(options[0]).toMatchObject({ tricks: 9, goal: 1, loss: 0 });
+    // -1 IMP on eight deals, +10 on two.
+    expect(options[1].loss).toBeCloseTo(1.2);
+    expect(options[1]).toMatchObject({ tricks: 9.6, goal: 0.8 });
+  });
+
+  it("prefers the overtrick at matchpoints", () => {
+    const { options, given } = rankCards(per, "mp", score, 9);
+    expect(options.map((o) => o.card)).toEqual(["HA", "H2"]);
+    // Worse on eight deals, better on two.
+    expect(options[1].loss).toBeCloseTo(0.6);
+    expect(given.get("H2")).toEqual([1, 1, 1, 1, 1, 1, 1, 1, -1, -1]);
+  });
+});
+
+describe("explain", () => {
+  // West holds the spade king on the first four deals, East on the others.
+  const drawn = Array.from({ length: 10 }, (_, d) =>
+    d < 4 ? [spadesOnly("K"), spadesOnly("2")] : [spadesOnly("2"), spadesOnly("K")],
+  );
+  const base = {
+    hidden: ["W", "E"] as const,
+    drawn,
+    unseen: ["SK", "S2"],
+    against: "SQ",
+    played: Array.from({ length: 10 }, () => 8),
+  };
+
+  it("names the holding the loss comes with", () => {
+    const given = drawn.map((_, d) => (d < 4 ? 5 : 0));
+    const why = explain({
+      ...base,
+      hidden: [...base.hidden],
+      given,
+      best: given.map((g) => (g > 0 ? 9 : 8)),
+    });
+    expect(why).toMatchObject({
+      against: "SQ",
+      when: { seat: "W", card: "SK", holds: true },
+      share: 0.4,
+      loss: 5,
+      otherwise: 0,
+      example: { played: 8, best: 9 },
+    });
+    expect(why?.example.hands).toEqual([
+      { seat: "W", hand: { S: "K", H: "", D: "", C: "" } },
+      { seat: "E", hand: { S: "2", H: "", D: "", C: "" } },
+    ]);
+  });
+
+  it("names the other hand when the loss comes with the card being there", () => {
+    const given = drawn.map((_, d) => (d < 4 ? 0 : 5));
+    const why = explain({ ...base, hidden: [...base.hidden], given, best: base.played });
+    expect(why).toMatchObject({ when: { seat: "E", card: "SK", holds: true }, share: 0.6 });
+  });
+
+  it("names nothing when the card loses the same everywhere", () => {
+    const given = drawn.map(() => 2);
+    expect(explain({ ...base, hidden: [...base.hidden], given, best: base.played })).toBeNull();
+  });
+});
+
+describe("simulate", () => {
+  it("sets the contract reached against another call's, on the same deals", () => {
+    // South passed out 1NT by East (call 6); doubling it changes the score, not the tricks.
+    const sim = simulate(
+      solver,
+      info,
+      { call: 6, options: [{ bid: "X", contract: "1NTX", declarer: "E" }] },
+      "imp",
+      12,
+    );
+    expect(sim).toMatchObject({
+      call: 6,
+      deals: 12,
+      unit: "imp",
+      played: { contract: "1NT", declarer: "E" },
+    });
+    expect(sim?.options).toHaveLength(1);
+    expect(sim?.options[0]).toMatchObject({
+      bid: "X",
+      contract: "1NTX",
+      tricks: sim?.played.tricks,
+      make: sim?.played.make,
+    });
+    expect(
+      simulate(
+        solver,
+        info,
+        { call: 6, options: [{ bid: "X", contract: "1NTX", declarer: "E" }] },
+        "imp",
+        12,
+      ),
+    ).toEqual(sim);
+  }, 60_000);
+
+  it("shows a hopeless contract as a clear loss", () => {
+    const sim = simulate(
+      solver,
+      info,
+      { call: 6, options: [{ bid: "7NT", contract: "7NT", declarer: "S" }] },
+      "imp",
+      12,
+    );
+    expect(sim?.options[0]).toMatchObject({ make: 0 });
+    expect(sim?.options[0].sure).toBeLessThan(0);
+    expect(sim?.options[0].gain).toBeLessThan(sim?.options[0].sure ?? 0);
+  }, 60_000);
+
+  it("has nothing to compare when the alternative leads to the same contract", () => {
+    expect(
+      simulate(
+        solver,
+        info,
+        { call: 6, options: [{ bid: "Pass", contract: "1NT", declarer: "E" }] },
+        "imp",
+        12,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("the field", () => {
+  const rows = parseContractGroups("1,4S,S,11,450,90,3;2,4S,S,10,420,50,5;3,3NT,N,9,400,20,2");
+
+  it("sums the final contracts whatever the tricks", () => {
+    expect(fieldContracts(rows)).toEqual([
+      { contract: "4S", declarer: "S", count: 8, share: 0.8 },
+      { contract: "3NT", declarer: "N", count: 2, share: 0.2 },
+    ]);
+  });
+
+  it("counts the declarers of the same contract with more and fewer tricks", () => {
+    expect(fieldTricks(rows, "4S", "S", 10)).toEqual({ players: 8, more: 3, fewer: 0 });
+    expect(fieldTricks(rows, "4S", "S", 11)).toEqual({ players: 8, more: 0, fewer: 5 });
+    expect(fieldTricks(rows, "4H", "S", 10)).toEqual({ players: 0, more: 0, fewer: 0 });
+  });
+});
+
 describe("judge", () => {
   const sample: Odds = {
     deals: 100,
@@ -318,6 +635,10 @@ describe("judge", () => {
     honors: [],
   };
 
+  const verdictAt = (unit: "imp" | "mp", sure: number) =>
+    judge({ ...sample, unit, options: [option("D7", 0, 0), option("SA", sure, sure)] }, "SA", [])
+      .verdict;
+
   it("calls a card that clearly gives up tricks a mistake", () => {
     expect(judge(sample, "SA", [])).toMatchObject({
       verdict: "mistake",
@@ -325,26 +646,135 @@ describe("judge", () => {
     });
   });
 
-  it("does not hold a loss against a card when it is within the sampling error", () => {
-    expect(judge(sample, "H9", []).verdict).toBe("fine");
+  it("does not hold a loss against a card when it is within the sampling error, but says so", () => {
+    expect(judge(sample, "H9", [])).toMatchObject({ verdict: "fine", unsettled: true });
+    expect(judge(sample, "D8", []).unsettled).toBe(false);
+    expect(judge(sample, "SA", []).unsettled).toBe(false);
   });
 
-  it("questions a card that costs nothing but breaks the lead agreement", () => {
-    expect(judge(sample, "D8", ["D7", "H9"])).toMatchObject({
+  it("compares the chance of the contract with the best card's, not with the highest", () => {
+    const risky: Odds = {
+      ...sample,
+      options: [
+        { ...option("D7", 0, 0), goal: 0.4 },
+        { ...option("SA", 0.4, 0.3), goal: 0.7 },
+      ],
+    };
+    expect(judge(risky, "SA", [])).toMatchObject({
+      chance: { played: 0.7, best: 0.4 },
+      tricks: { played: 5.6, best: 6 },
+      unit: "tricks",
+    });
+  });
+
+  it("judges odds at IMPs and at matchpoints by their own bands", () => {
+    expect([verdictAt("imp", 0.2), verdictAt("imp", 0.4), verdictAt("imp", 1.5)]).toEqual([
+      "fine",
+      "questionable",
+      "mistake",
+    ]);
+    expect([verdictAt("mp", 0.04), verdictAt("mp", 0.1), verdictAt("mp", 0.25)]).toEqual([
+      "fine",
+      "questionable",
+      "mistake",
+    ]);
+  });
+
+  it("questions a card that costs nothing but breaks the carding agreement", () => {
+    const agreements = [
+      { suit: "D" as const, allowed: ["D7"], rule: "L1" },
+      { suit: "H" as const, allowed: ["H9"], rule: "L6" },
+    ];
+    expect(judge(sample, "D8", agreements)).toMatchObject({
       verdict: "questionable",
       indicated: ["D7", "H9"],
+      rule: { id: "L1", kept: false },
     });
+    expect(judge(sample, "D7", agreements).rule).toEqual({ id: "L1", kept: true });
+  });
+
+  it.each([
+    ["no loss at IMPs", 0, "imp", "none"],
+    ["a fraction of an IMP", 0.5, "imp", "small"],
+    ["two IMPs", 2, "imp", "medium"],
+    ["a contract put at risk", 3.7, "imp", "medium"],
+    ["a game given away", 5, "imp", "large"],
+    ["a few deals at matchpoints", 0.1, "mp", "small"],
+    ["a quarter of the deals at matchpoints", 0.3, "mp", "medium"],
+    ["half the deals at matchpoints", 0.5, "mp", "large"],
+    ["a loss an older review kept in tricks", 0.1, "tricks", "small"],
+  ] as const)("rates %s", (_, sure, unit, severity) => {
+    expect(sizeOf(sure, unit)).toBe(severity);
+  });
+
+  it.each([
+    ["a card no other beats", { verdict: "fine", loss: 0, sure: 0, unit: "imp" }, "best"],
+    ["a card a little worse", { verdict: "fine", loss: 0.2, sure: 0, unit: "imp" }, "fine"],
+    [
+      "a card worse only within the error",
+      { verdict: "fine", loss: 0.5, sure: 0.2, unit: "imp", unsettled: true },
+      "close",
+    ],
+    [
+      "a card that breaks an agreement at no cost",
+      { verdict: "questionable", loss: 0, sure: 0, unit: "imp" },
+      "questionable",
+    ],
+    [
+      "a contract put at risk",
+      { verdict: "mistake", loss: 4.2, sure: 3.7, unit: "imp" },
+      "mistake",
+    ],
+    ["a game given away", { verdict: "mistake", loss: 6, sure: 5, unit: "imp" }, "blunder"],
+    ["a near bottom", { verdict: "mistake", loss: 0.6, sure: 0.55, unit: "mp" }, "blunder"],
+    ["a trick an older review lost", { verdict: "mistake", loss: 0.5, sure: 0.45 }, "blunder"],
+  ] as const)("grades %s", (_, card, grade) => {
+    expect(gradeOfCard(card)).toBe(grade);
+  });
+
+  it("grades a call's mistake by its stake, and reviews written before stakes", () => {
+    expect(gradeOfCall({ verdict: "mistake", stake: { level: "large", text: "t" } })).toBe(
+      "blunder",
+    );
+    expect(gradeOfCall({ verdict: "mistake", stake: { level: "medium", text: "t" } })).toBe(
+      "mistake",
+    );
+    expect(gradeOfCall({ verdict: "mistake" })).toBe("mistake");
+    expect(gradeOfCall({ verdict: "good" })).toBe("good");
+  });
+
+  it("grades the lab's cards at the lab's bands", () => {
+    const bands = { fine: 0.3, mistake: 1.5 };
+    expect(gradeOfLoss(0, 0, "imp", bands)).toBe("best");
+    expect(gradeOfLoss(2, 1.6, "imp", bands)).toBe("mistake");
+    expect(gradeOfLoss(9, 8, "imp", bands)).toBe("blunder");
+    expect(gradeOfLoss(0.6, 0.2, "imp", bands)).toBe("close");
   });
 
   it("judges the fixture's cards from the odds", () => {
     expect(judgedAt(1)).toMatchObject({ verdict: "questionable" });
     expect(judgedAt(1)?.indicated).toContain("D7");
     expect(judgedAt(1)?.indicated).not.toContain("D8");
-    expect(judgedAt(14)).toMatchObject({ verdict: "fine", indicated: ["CQ"] });
+    expect(judgedAt(14)?.verdict).toBe("fine");
+    expect(judgedAt(14)?.indicated).toContain("CQ");
     expect(judgedAt(9)?.indicated).not.toContain("CK");
-    expect(judgedAt(17)?.verdict).toBe("mistake");
+    // #17 gives up a trick that never decides the contract: about an IMP.
+    expect(judgedAt(17)).toMatchObject({ verdict: "questionable", unit: "imp" });
     expect(judgedAt(17)?.indicated.sort()).toEqual(["D7", "DJ"]);
     expect(judgedAt(2)).toBeNull();
+  });
+
+  it("holds the same overtrick a mistake at matchpoints", () => {
+    const view = info.views.find((v) => v.n === 17);
+    if (!view) {
+      throw new Error("no decision at card 17");
+    }
+    const [solved] = analyseOdds(solver, { ...info, views: [view] }, "mp", 40).values();
+    expect(judge(solved, "SA", view.agreements)).toMatchObject({
+      verdict: "mistake",
+      unit: "mp",
+      indicated: expect.arrayContaining(["D7", "DJ"]),
+    });
   });
 });
 
@@ -377,6 +807,25 @@ describe("buildFacts", () => {
     expect(at).toContain("played CK (1st of KQ32). COMPUTED: ");
   });
 
+  it("states each card's loss in IMPs and where a losing card loses", () => {
+    const at = facts.sheet.slice(facts.sheet.indexOf("#17 DECIDE"), facts.sheet.indexOf("#18 "));
+    expect(at).toContain("IMPs it gives up on average against the best card");
+    expect(at).toMatch(
+      /COMPUTED: questionable; against the best card D[J7] it gives up \d+\.\d\d IMPs/,
+    );
+    expect(at).toMatch(/Where it loses: when [NE] /);
+  });
+
+  it("lays a simulation out under the call it is about", () => {
+    const { sheet } = buildFacts({ info, scoring: "IMP", odds, sims: [close] });
+    const at = sheet.slice(sheet.indexOf("6 S DECIDE"), sheet.indexOf("PLAY"));
+    expect(at).toContain("SIMULATION at this call, over 100 deals");
+    expect(at).toContain("as bid (Pass) -> 1NT by E: makes 55%");
+    expect(at).toContain(
+      "X instead -> 1NTX by E: makes 55%, declarer takes 7.1 tricks, the user's side scores -40 on average; against the contract reached it gains 0.40 IMPs on average, which is within the sampling error: no clear difference",
+    );
+  });
+
   it("says when the user's hand does not fit what their own call shows", () => {
     const pass: ReadCard = {
       call: 2,
@@ -385,12 +834,23 @@ describe("buildFacts", () => {
       shows: { hcp: [0, 11] },
     };
     const built = buildInfo({ board, hero: "S", cards: [], read: [pass] });
-    const sheet = built && buildFacts({ info: built, scoring: "IMP", odds: [] }).sheet;
+    const sheet = built && buildFacts({ info: built, scoring: "IMP", odds: [], sims: [] }).sheet;
     expect(sheet).toContain(
       "I1 [inferred] S: HCP 11以下 (コール2 Pass: pass) | the user's hand does NOT fit",
     );
   });
 });
+
+// South's final pass against doubling 1NT: no clear difference.
+const line = { declarer: "E" as const, make: 0.55, tricks: 7.1 };
+const close: Sim = {
+  call: 6,
+  deals: 100,
+  loose: 0,
+  unit: "imp",
+  played: { ...line, contract: "1NT", score: -60 },
+  options: [{ ...line, contract: "1NTX", score: -40, bid: "X", gain: 0.4, sure: 0 }],
+};
 
 const entry = (id: string, tags: LearnedEntry["tags"]): LearnedEntry => ({
   id,
@@ -401,27 +861,39 @@ const entry = (id: string, tags: LearnedEntry["tags"]): LearnedEntry => ({
 });
 
 describe("parseReview", () => {
-  const said = { reasoning: "r", because: [] as Array<string>, knowledge: [] as Array<string> };
+  const said = {
+    reasoning: { known: "k", follows: "f", conflict: "c" },
+    because: [] as Array<string>,
+    knowledge: [] as Array<string>,
+  };
+  const sound = { stake: { level: "none", text: "" }, knowledge: ["S12-1"] };
   const bidding = [
-    { call: 2, ...said, because: ["I1"], indicated: ["Pass"], verdict: "fine" },
-    { call: 6, ...said, indicated: ["Pass", "X"], verdict: "fine" },
+    { call: 2, ...said, ...sound, because: ["I1"], indicated: ["Pass"], verdict: "fine" },
+    { call: 6, ...said, ...sound, indicated: ["Pass", "X"], verdict: "fine" },
   ];
   const play = [1, 7, 9, 14, 17, 21].map((card) => ({ card, ...said }));
   const answer = (o: { bidding?: Array<object>; play?: Array<object> }) =>
-    JSON.stringify({ summary: "s", bidding, play, lessons: ["l"], ...o });
+    JSON.stringify({
+      summary: { bidding: "b", play: "p" },
+      bidding,
+      play,
+      lessons: [{ when: "w", then: "t" }],
+      ...o,
+    });
   const withCard = (card: number, o: Partial<typeof said>) =>
     play.map((p) => (p.card === card ? { ...p, ...o } : p));
 
   it("accepts a review of every decision and fills in the computed verdicts and the facts", () => {
     const text = answer({ play: withCard(17, { because: ["I3", "I5"], knowledge: ["F9"] }) });
-    const r = parseReview(`\`\`\`json\n${text}\n\`\`\``, facts, []);
+    const r = parseReview(`\`\`\`json\n${text}\n\`\`\``, facts, SAYC.rules);
     expect(r.ok && r.review.bidding[1]).toMatchObject({ call: 6, seat: "S", text: "Pass" });
     expect(r.ok && r.review.play[4]).toMatchObject({
       card: 17,
       trick: 5,
       seat: "S",
       played: "SA",
-      verdict: "mistake",
+      verdict: "questionable",
+      unit: "imp",
       because: ["I3", "I5"],
       dd: { cost: 1 },
     });
@@ -435,7 +907,7 @@ describe("parseReview", () => {
     ["a claim that does not exist", withCard(9, { because: ["I9"] })],
     ["a knowledge id it was not given", withCard(9, { knowledge: ["K7"] })],
   ])("rejects %s", (_, items) => {
-    expect(parseReview(answer({ play: items }), facts, []).ok).toBe(false);
+    expect(parseReview(answer({ play: items }), facts, SAYC.rules).ok).toBe(false);
   });
 
   it.each([
@@ -450,32 +922,161 @@ describe("parseReview", () => {
       [bidding[0], { ...bidding[1], verdict: "questionable" }],
     ],
     ["a claim from a later call", [{ ...bidding[0], because: ["I3"] }, bidding[1]]],
+    ["a call that cites no rule", [bidding[0], { ...bidding[1], knowledge: [] }]],
+    [
+      "a call that cites a section, not a rule",
+      [bidding[0], { ...bidding[1], knowledge: ["S12"] }],
+    ],
+    [
+      "a doubtful call without a stake",
+      [bidding[0], { ...bidding[1], indicated: ["X"], verdict: "questionable" }],
+    ],
+    [
+      "a sound call with a stake",
+      [bidding[0], { ...bidding[1], stake: { level: "small", text: "t" } }],
+    ],
   ])("rejects %s", (_, items) => {
-    expect(parseReview(answer({ bidding: items }), facts, []).ok).toBe(false);
+    expect(parseReview(answer({ bidding: items }), facts, SAYC.rules).ok).toBe(false);
+  });
+
+  it("asks what is wrong with a doubtful card, and nothing of a sound one", () => {
+    const silent = { reasoning: { ...said.reasoning, conflict: "" } };
+    const of = (card: number) =>
+      parseReview(answer({ play: withCard(card, silent) }), facts, SAYC.rules);
+    expect(of(17)).toMatchObject({ ok: false, issues: [expect.stringContaining("conflict")] });
+    const sound = facts.cards.find((c) => c.judged?.verdict === "fine");
+    expect(of(sound?.n ?? 0).ok).toBe(true);
   });
 
   it("accepts a learned entry's id once it is passed in", () => {
     const learned = [entry("K7", ["defense"])];
     expect(
-      parseReview(answer({ play: withCard(9, { knowledge: ["K7"] }) }), facts, learned).ok,
+      parseReview(answer({ play: withCard(9, { knowledge: ["K7"] }) }), facts, [
+        ...SAYC.rules,
+        ...learned,
+      ]).ok,
+    ).toBe(true);
+  });
+
+  it("accepts a doubtful call with its stake", () => {
+    const doubtful = {
+      ...bidding[1],
+      indicated: ["X"],
+      verdict: "questionable",
+      stake: { level: "medium", text: "t" },
+    };
+    const r = parseReview(answer({ bidding: [bidding[0], doubtful] }), facts, SAYC.rules);
+    expect(r.ok && r.review.bidding[1].stake).toEqual({ level: "medium", text: "t" });
+  });
+
+  it("keeps a call's simulation, and no mistake stands that it does not bear out", () => {
+    const simulated = buildFacts({ info, scoring: "IMP", odds, sims: [close] });
+    const doubtful = {
+      ...bidding[1],
+      indicated: ["X"],
+      verdict: "questionable",
+      stake: { level: "small", text: "t" },
+    };
+    const r = parseReview(answer({ bidding: [bidding[0], doubtful] }), simulated, SAYC.rules);
+    expect(r.ok && r.review.bidding[1].sim).toEqual(close);
+    expect(r.ok && r.review.bidding[0].sim).toBeUndefined();
+    const wrong = { ...doubtful, verdict: "mistake" };
+    expect(
+      parseReview(answer({ bidding: [bidding[0], wrong] }), simulated, SAYC.rules),
+    ).toMatchObject({ ok: false, issues: [expect.stringContaining("no clear gain for X")] });
+    // A mistake stands when the indicated call gains clear of the sampling error.
+    const clear = { ...close, options: [{ ...close.options[0], gain: 2, sure: 1.2 }] };
+    expect(
+      parseReview(
+        answer({ bidding: [bidding[0], wrong] }),
+        buildFacts({ info, scoring: "IMP", odds, sims: [clear] }),
+        SAYC.rules,
+      ).ok,
     ).toBe(true);
   });
 });
 
 // `shows` is JSON text, so that shapes outside the vocabulary can be sent too.
-const cardsOf = (shows: string, call = 1) =>
-  `{"cards":[{"call":${call},"shows":${shows},"certainty":"agreed","note":"n"}]}`;
+// The user's raise (call 3) always has a card; `call` gets the one under test.
+const cardsOf = (shows: string, call = 1, alternatives = "[]") =>
+  `{"cards":[{"call":${call},"shows":${shows},"certainty":"agreed","note":"n"},{"call":3,"shows":{"hcp":[6,9]},"certainty":"agreed","note":"n"}],"alternatives":${alternatives}}`;
 
 describe("parseRead", () => {
-  const calls = [{ n: 1 }, { n: 2 }, { n: 3 }];
+  const calls = [
+    { n: 1, seat: "N" as const, text: "1S" },
+    { n: 2, seat: "E" as const, text: "Pass" },
+    { n: 3, seat: "S" as const, text: "2S" },
+  ];
 
   it("accepts cards in the vocabulary", () => {
     const shows: Shows = {
       hcp: [12, 21],
       either: [{ compare: [["C", ">", "D"]] }, { balanced: true }],
     };
-    const r = parseRead(cardsOf(JSON.stringify(shows)), calls);
+    const r = parseRead(cardsOf(JSON.stringify(shows)), calls, "S");
     expect(r.ok && r.cards[0].shows).toEqual(shows);
+    expect(r.ok && r.alternatives).toEqual([]);
+  });
+
+  it("accepts another call of the user's with the contract it leads to", () => {
+    const game = { call: 3, bid: "4S", contract: "4S", declarer: "N" };
+    const r = parseRead(cardsOf('{"hcp":[12,21]}', 1, JSON.stringify([game])), calls, "S");
+    expect(r.ok && r.alternatives).toEqual([game]);
+  });
+
+  it("rejects a reading that leaves a bid without a card", () => {
+    const text = `{"cards":[{"call":3,"shows":{"hcp":[6,9]},"certainty":"agreed","note":"n"}],"alternatives":[]}`;
+    expect(parseRead(text, calls, "S")).toMatchObject({
+      ok: false,
+      issues: [expect.stringContaining("no card for call 1 (N 1S)")],
+    });
+  });
+
+  it("settles what the auction decides about an alternative", () => {
+    // 1D (X) - - ; 1S (4H) - - ; 4S (X) all pass. South is the user.
+    const auction = ["1D", "X", "Pass", "Pass", "1S", "4H", "Pass", "Pass", "4S", "X", "Pass"];
+    const competitive = auction.map((text, i) => ({ n: i + 1, seat: SEATS[(i + 2) % 4], text }));
+    expect(competitive.slice(0, 2)).toMatchObject([{ seat: "S" }, { seat: "W" }]);
+    const settled = (alternatives: Array<object>) => {
+      const text = JSON.stringify({
+        cards: competitive.flatMap((c) =>
+          c.text === "Pass"
+            ? []
+            : [{ call: c.n, shows: { hcp: [0, 37] }, certainty: "inferred", note: "n" }],
+        ),
+        alternatives,
+      });
+      const r = parseRead(text, competitive, "S");
+      return r.ok ? r.alternatives : r.issues;
+    };
+    // A pass over 4H ends the auction there, undoubled and played by the hand that bid it; a
+    // contract is not doubled by guesswork; only the last decision is kept.
+    expect(
+      settled([
+        { call: 9, bid: "Pass", contract: "4HX", declarer: "E" },
+        { call: 9, bid: "5D", contract: "5DX", declarer: "N" },
+        { call: 5, bid: "2D", contract: "4HX", declarer: "E" },
+      ]),
+    ).toEqual([
+      { call: 9, bid: "Pass", contract: "4H", declarer: "W" },
+      { call: 9, bid: "5D", contract: "5D", declarer: "S" },
+    ]);
+    expect(settled([{ call: 9, bid: "X", contract: "4H", declarer: "E" }])).toEqual([
+      { call: 9, bid: "X", contract: "4HX", declarer: "W" },
+    ]);
+  });
+
+  it.each([
+    [
+      "an alternative to someone else's call",
+      { call: 1, bid: "1H", contract: "4H", declarer: "N" },
+    ],
+    ["the call the user made", { call: 3, bid: "2S", contract: "2S", declarer: "N" }],
+    ["a call that is none", { call: 3, bid: "game", contract: "4S", declarer: "N" }],
+    ["a contract that is none", { call: 3, bid: "4S", contract: "4S+1", declarer: "N" }],
+  ])("rejects %s", (_, alternative) => {
+    const text = cardsOf('{"hcp":[12,21]}', 1, JSON.stringify([alternative]));
+    expect(parseRead(text, calls, "S").ok).toBe(false);
   });
 
   it.each([
@@ -484,7 +1085,7 @@ describe("parseRead", () => {
     ["a reversed range inside an alternative", cardsOf('{"either":[{"hcp":[9,2]},{"hcp":[0,1]}]}')],
     ["a comparison it cannot check", cardsOf('{"compare":[["C","<","D"]]}')],
   ])("rejects %s", (_, text) => {
-    expect(parseRead(text, calls).ok).toBe(false);
+    expect(parseRead(text, calls, "S").ok).toBe(false);
   });
 });
 

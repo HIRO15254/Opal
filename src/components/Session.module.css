@@ -1,0 +1,193 @@
+.sessions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One line with a wide screen; on a phone two: the name with the result, and under them the day
+   and the boards with the rank. */
+.session {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto 54px 76px 104px;
+  grid-template-areas: "kind name extra date score rank";
+  align-items: center;
+  gap: 1px 12px;
+  min-height: 38px;
+  border-top: 1px solid var(--mantine-color-default-border);
+
+  @media (max-width: $mantine-breakpoint-sm) {
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "kind name score"
+      "kind meta rank";
+    column-gap: 8px;
+    min-height: 48px;
+    padding-block: 5px;
+  }
+}
+.session:first-child {
+  border-top: 0;
+}
+.session[data-idle] {
+  @media (max-width: $mantine-breakpoint-sm) {
+    grid-template-areas: "kind name meta";
+    min-height: 44px;
+    padding-block: 0;
+  }
+}
+
+.kind {
+  grid-area: kind;
+  display: grid;
+  place-items: center;
+}
+.name {
+  grid-area: name;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+}
+.session[data-idle] .name {
+  font-weight: 400;
+}
+.name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.date,
+.extra {
+  font-size: 12px;
+  color: var(--mantine-color-dimmed);
+}
+.date {
+  grid-area: date;
+  text-align: right;
+}
+.extra {
+  grid-area: extra;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+/* Cells of their own on a wide screen, one line under the name on a phone. */
+.meta {
+  display: contents;
+
+  @media (max-width: $mantine-breakpoint-sm) {
+    grid-area: meta;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+}
+.score {
+  grid-area: score;
+  text-align: right;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 650;
+}
+.rank {
+  grid-area: rank;
+  display: grid;
+  justify-items: end;
+  font-size: 12px;
+  color: var(--mantine-color-dimmed);
+}
+
+.boards {
+  position: relative;
+  min-width: 0;
+}
+/* For a finger the boards would be too small: there they only show how the session went, in one
+   line however many they are. */
+@media (max-width: $mantine-breakpoint-md), (pointer: coarse) {
+  .boards {
+    flex: 0 1 auto;
+    pointer-events: none;
+  }
+  .boards > div {
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+  .boards a {
+    flex: 0 1 10px;
+    width: 10px;
+    min-width: 3px;
+    height: 12px;
+    border-radius: 3px;
+    border-color: var(--mantine-color-dimmed);
+    font-size: 0;
+  }
+  .boards a[data-graded] {
+    border-color: transparent;
+    background: var(--at);
+  }
+}
+
+/* An event in parts: its name, then a row for each part, set in under it. */
+.event {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+.event:first-child {
+  border-top: 0;
+}
+.head {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  grid-template-areas: "kind title span";
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+
+  @media (min-width: $mantine-breakpoint-sm) {
+    column-gap: 12px;
+  }
+}
+.title {
+  grid-area: title;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+}
+.span {
+  grid-area: span;
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--mantine-color-dimmed);
+}
+/* The stage of a part whose event has no other. */
+.alone {
+  margin-left: 8px;
+  font-weight: 400;
+  color: var(--mantine-color-dimmed);
+}
+.more {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding-left: 42px;
+
+  @media (max-width: $mantine-breakpoint-sm) {
+    min-height: 44px;
+    padding-left: 38px;
+  }
+}
+.session[data-stage] {
+  border-top: 0;
+}
+.session[data-stage] .name {
+  font-weight: 400;
+}
+.session[aria-current] {
+  border-radius: 8px;
+  background: var(--mantine-color-default-hover);
+}

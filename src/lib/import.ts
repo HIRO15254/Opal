@@ -35,6 +35,7 @@ const boardSchema = z.object({
 export const tournamentSchema = z.object({
   sourceId: z.string().min(1).max(100),
   parentSourceId: s(100),
+  stage: s(20),
   name: z.string().min(1).max(200),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   family: z.enum(["DAILY", "SERIES", "BP_CIRCUIT", "OTHER"]),
@@ -113,6 +114,7 @@ export async function saveTournament(
       source: "funbridge",
       sourceId: t.sourceId,
       parentSourceId: t.parentSourceId,
+      stage: t.stage,
       name: t.name,
       date: t.date,
       family: t.family,

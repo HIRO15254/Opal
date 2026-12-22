@@ -1,24 +1,33 @@
 // The sheet given to the reviewer: the board in order as the user saw it, with the ledger of what
 // was known and the odds restated at every decision, so nothing has to be carried in memory. The
 // hidden hands, double dummy numbers for the real deal and the result are left out on purpose.
-import { isSuit, ordinal, partner, sameSide, SUITS } from "../bridge";
+import type { Seat } from "../bridge";
+import { isSuit, nextSeat, ordinal, partner, sameSide, SUITS } from "../bridge";
+import type { Unit } from "../score";
+import { isVulnerable } from "../score";
 import type { Claim, FactCall, FactCard, Info } from "./info";
 import { describe, fits, handHcp, showHand } from "./info";
 import type { Tag } from "./knowledge";
 import { ORDER } from "./leads";
-import type { Judged, Odds } from "./odds";
-import { judge } from "./odds";
+import type { Judged, Odds, Why } from "./odds";
+import { judge, sizeOf } from "./odds";
+import type { Sim } from "./sim";
 
 export interface ReviewInput {
   info: Info;
   scoring: string; // MP | IMP | RAW
   /** analyseOdds' result: one entry per decision of info.views, in order. */
   odds: Array<Odds>;
+  /** simulate's results for the calls of the user that have an alternative. */
+  sims: Array<Sim>;
 }
 
 export interface BoardFacts {
-  /** `known`: ids of the claims the user had when making the call (the call's own included). */
-  calls: Array<FactCall & { known: Array<string> }>;
+  /**
+   * `known`: ids of the claims the user had when making the call (the call's own included).
+   * `sim`: the contract reached against those another call there would have led to.
+   */
+  calls: Array<FactCall & { known: Array<string>; sim: Sim | null }>;
   /** `judged` is set for the user's decisions: the verdict the odds give. */
   cards: Array<FactCard & { known: Array<string>; judged: Judged | null }>;
   claims: Array<Claim>;
@@ -29,6 +38,32 @@ export interface BoardFacts {
 }
 
 const percent = (x: number) => `${Math.round(x * 100)}%`;
+
+/** A loss or a gain as a number: IMPs or tricks, or the net share of deals at matchpoints. */
+const figure = (x: number, unit: Unit) => (unit === "mp" ? percent(x) : Math.max(0, x).toFixed(2));
+
+/** A loss or a gain in words. */
+const differs = (x: number, unit: Unit, worse: boolean) =>
+  unit === "mp"
+    ? `does ${worse ? "worse" : "better"} on a net ${figure(x, unit)} of the deals`
+    : `${worse ? "gives up" : "gains"} ${figure(x, unit)} ${unit === "imp" ? "IMPs" : "expected tricks"} on average`;
+
+const simRow = (x: Sim["played"]) =>
+  `${x.contract} by ${x.declarer}: makes ${percent(x.make)}, declarer takes ${x.tricks.toFixed(1)} tricks, the user's side scores ${Math.round(x.score)} on average`;
+
+const LOSS_HEAD: Record<Unit, string> = {
+  imp: "IMPs it gives up on average against the best card",
+  mp: "net share of the deals on which it does worse than the best card",
+  tricks: "expected tricks it gives up against the best card",
+};
+
+function layout(when: Why["when"]): string {
+  if ("card" in when) {
+    return `${when.seat} ${when.holds ? "holds" : "does not hold"} the ${when.card}`;
+  }
+  const [lo, hi] = when.length;
+  return `${when.seat} was dealt ${lo === hi ? lo : hi >= 13 ? `${lo} or more` : lo === 0 ? `${hi} or fewer` : `${lo} to ${hi}`} ${when.suit}`;
+}
 
 // `gone`: cards that cannot be in the claimed hand any more, to drop holdings they rule out.
 const line = (c: Claim, gone: Array<string> = []) =>
@@ -61,13 +96,11 @@ export function buildFacts(a: ReviewInput): BoardFacts {
     tags.push("matchpoints");
   }
 
-  const both = info.vulnerable === "All" || info.vulnerable === "Both";
-  const ns = sameSide(hero, "N");
-  const vul = (side: boolean) =>
-    both || info.vulnerable === (side ? "NS" : "EW") ? "vulnerable" : "not vulnerable";
+  const vul = (seat: Seat) =>
+    isVulnerable(info.vulnerable, seat) ? "vulnerable" : "not vulnerable";
   const myHcp = handHcp(mine);
   const lines: Array<string> = [
-    `BOARD ${info.boardNo} | scoring ${a.scoring} | dealer ${info.dealer} | the user's side ${vul(ns)}, the opponents ${vul(!ns)}`,
+    `BOARD ${info.boardNo} | scoring ${a.scoring} | dealer ${info.dealer} | the user's side ${vul(hero)}, the opponents ${vul(nextSeat(hero))}`,
     `The user sits ${hero}; partner is ${partner(hero)}. Only what the user could see is listed: the other hands and the result are not shown.`,
     "",
     "THE USER'S HAND",
@@ -85,6 +118,21 @@ export function buildFacts(a: ReviewInput): BoardFacts {
         lines.push(`    ${line(claim)}${own}`);
       }
     }
+    const sim = a.sims.find((s) => s.call === c.n);
+    if (c.hero && sim) {
+      lines.push(
+        `    SIMULATION at this call, over ${sim.deals} deals drawn to fit the user's hand and the claims above it${sim.loose > 0 ? ` (${sim.loose} of them fit the hand only: the claims could not all hold)` : ""}, each final contract played double dummy:`,
+        `      as bid (${c.text}) -> ${simRow(sim.played)}`,
+        ...sim.options.map((o) => {
+          const versus = `against the contract reached it ${differs(Math.abs(o.gain), sim.unit, o.gain < 0)}`;
+          return `      ${o.bid} instead -> ${simRow(o)}; ${versus}${
+            o.sure === 0
+              ? ", which is within the sampling error: no clear difference"
+              : ` (${figure(Math.abs(o.sure), sim.unit)} clear of the sampling error)${o.sure > 0 ? `: a ${sizeOf(o.sure, sim.unit)} stake` : ""}`
+          }`;
+        }),
+      );
+    }
   }
   lines.push(
     `Contract: ${contract.level}${contract.strain} by ${declarer}. Declarer needs ${contract.level + 6} tricks; the defence needs ${8 - contract.level} to defeat it.`,
@@ -97,8 +145,9 @@ export function buildFacts(a: ReviewInput): BoardFacts {
   const calls = info.calls.map((c) => ({
     ...c,
     known: info.claims.flatMap((x) => (x.phase === "auction" && x.n <= c.n ? [x.id] : [])),
+    sim: (c.hero && a.sims.find((s) => s.call === c.n)) || null,
   }));
-  const judged = info.views.map((v, i) => judge(a.odds[i], info.cards[v.n - 1].card, v.systemic));
+  const judged = info.views.map((v, i) => judge(a.odds[i], info.cards[v.n - 1].card, v.agreements));
   const cards = info.cards.map((c) => {
     const i = info.views.findIndex((v) => v.n === c.n);
     return { ...c, known: info.views[i]?.claims ?? [], judged: i >= 0 ? judged[i] : null };
@@ -157,14 +206,31 @@ export function buildFacts(a: ReviewInput): BoardFacts {
               `      ${s.seat} as dealt: ${s.hcp[0]}-${s.hcp[1]} HCP; most often ${s.lengths.map((l) => `${l.length} ${l.suit} (${percent(l.chance)})`).join(", ")}`,
           ),
           `      Unseen honors: ${odds.honors.map((h) => `${h.card} with ${h.seat} ${percent(h.chance)}`).join(", ") || "none"}`,
-          `      Each legal card (expected tricks for the user's side on the whole deal, how often it ${goal} the contract): ${odds.options.map((o) => `${o.card} ${o.tricks.toFixed(2)} ${percent(o.goal)}`).join(" | ")}`,
+          `      Each legal card (expected tricks for the user's side on the whole deal, how often it ${goal} the contract, ${LOSS_HEAD[verdict.unit]}): ${odds.options.map((o) => `${o.card} ${o.tricks.toFixed(2)} ${percent(o.goal)} ${figure(o.loss, verdict.unit)}`).join(" | ")}`,
         );
-        if (v.systemic.length > 0) {
-          lines.push(`    The lead agreements pick in each suit: ${v.systemic.join(" ")}`);
+        if (v.agreements.length > 0) {
+          lines.push(
+            `    Carding agreements (the cards each rule allows): ${v.agreements.map((g) => `${g.rule} in ${g.suit}: ${g.allowed.join(" ")}`).join(" | ")}`,
+          );
         }
+        if (v.attitude) {
+          lines.push(
+            "    Signal: a card that does not try to win this trick is an attitude signal (D4).",
+          );
+        }
+        const rule = verdict.rule
+          ? `; ${verdict.rule.kept ? "keeps" : "BREAKS"} ${verdict.rule.id}`
+          : "";
+        const best = odds.options[0].card;
         lines.push(
-          `    -> played ${c.card} (${ordinal(held.indexOf(c.card[1]) + 1)} of ${held}). COMPUTED: ${verdict.verdict}; gives up ${verdict.loss.toFixed(2)} expected tricks (${verdict.sure.toFixed(2)} clear of sampling error); indicated: ${verdict.indicated.join(" ")}`,
+          `    -> played ${c.card} (${ordinal(held.indexOf(c.card[1]) + 1)} of ${held}). COMPUTED: ${verdict.verdict}${verdict.unsettled ? " (not settled: the average loss is within the sampling error)" : ""}; ${best === c.card ? "it is the best card" : `against the best card ${best} it ${differs(verdict.loss, verdict.unit, true)} (${figure(verdict.sure, verdict.unit)} clear of the sampling error), takes ${verdict.tricks.played.toFixed(2)} expected tricks against ${verdict.tricks.best.toFixed(2)} and ${goal} the contract ${percent(verdict.chance.played)} against ${percent(verdict.chance.best)}`}${rule}; indicated: ${verdict.indicated.join(" ")}`,
         );
+        const { why } = verdict;
+        if (why) {
+          lines.push(
+            `    Where it loses: when ${layout(why.when)} (${percent(why.share)} of the deals) it ${differs(why.loss, verdict.unit, true)} against ${why.against}; on the other deals it ${differs(Math.abs(why.otherwise), verdict.unit, why.otherwise >= 0)}. One such deal as drawn (an example, not the real layout), the cards still held: ${why.example.hands.map((h) => `${h.seat} ${showHand(h.hand)}`).join(" | ")}: ${why.against} takes ${why.example.best} tricks for the user's side, ${c.card} ${why.example.played}.`,
+          );
+        }
       }
       if (c.n === 1) {
         flush();

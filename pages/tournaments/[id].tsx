@@ -1,333 +1,180 @@
+import { Box, Button, Group, Paper, Stack, Text } from "@mantine/core";
+import { IconCalendar, IconCoin, IconDownload, IconScale, IconUsers } from "@tabler/icons-react";
+import { BatchReview } from "../../src/components/BatchReview";
+import { BoardList, BoardListKey } from "../../src/components/BoardList";
+import { Fact, Facts } from "../../src/components/Fact";
+import { KindSign } from "../../src/components/KindSign";
+import { Luck } from "../../src/components/Luck";
+import { MatchEnd, Stages } from "../../src/components/Session";
+import { TagButton, TagsOf } from "../../src/components/tags";
+import { Block, Page } from "../../src/components/ui";
+import { useReviews } from "../../src/components/useReviews";
+import { toSeat } from "../../src/lib/bridge";
+import { partNames } from "../../src/lib/events";
 import {
-  ActionIcon,
-  Badge,
-  Box,
-  Card,
-  Group,
-  SimpleGrid,
-  Stack,
-  Text,
-  UnstyledButton,
-} from "@mantine/core";
-import {
-  IconAward,
-  IconCards,
-  IconCoin,
-  IconDownload,
-  IconGitMerge,
-  IconScale,
-} from "@tabler/icons-react";
-import { Link } from "@void/react";
-import type { ReactNode } from "react";
-import { routeUrl } from "void/routes";
-import { ContractChip, Mono } from "../../src/components/bridge";
-import { BpBadge, LevelCircle, TypeIcon } from "../../src/components/TournamentIcons";
-import { PageHeader, RowCard, rowStyle, Section, Stat, Tile } from "../../src/components/ui";
-import { parseContract, resultText } from "../../src/lib/bridge";
-import type { ScoringKind } from "../../src/lib/format";
-import {
-  dateText,
-  impColor,
-  pctColor,
+  dayText,
+  familyText,
   rankText,
-  rawText,
-  scoreColor,
   scoreText,
   toScoring,
   tournamentName,
 } from "../../src/lib/format";
 import type { Props } from "./[id].server";
 
-type BoardRow = Props["boards"][number];
+type Match = Props["matches"][number];
 
-const familyLabel = (f: string) =>
-  f === "DAILY"
-    ? "Daily"
-    : f === "SERIES"
-      ? "Series"
-      : f === "BP_CIRCUIT"
-        ? "BP Circuit"
-        : "Tournament";
+const ended = (m: Match) => ({
+  ...m,
+  bye: !m.opponentId,
+  won: m.status === "FINISHED" ? m.winnerId !== m.opponentId : null,
+});
 
-export default function TournamentPage({ tournament: t, matches, boards }: Props) {
-  const scoring = toScoring(t.scoring);
+export default function SessionPage({
+  tournament: t,
+  parts,
+  matches,
+  boards,
+  batch,
+  tagging,
+}: Props) {
   const knockout = t.kind === "KNOCKOUT";
-  const name = tournamentName(t);
-  const played = boards.filter((b) => b.status !== "NO_CONTRACT_OR_PLAY").length;
+  // A knockout board is scored against the other table, the others against the field.
+  const scoring = knockout ? "IMP" : toScoring(t.scoring);
+  const played = boards.filter((b) => b.played);
   const last = matches.at(-1);
-
-  const subtitle = knockout ? `${familyLabel(t.family)} · knockout` : familyLabel(t.family);
-
-  let big: string;
-  let bigColor: string | undefined;
-  let under: ReactNode = t.rank ? rankText(t.rank, t.participantCount) : null;
-  if (knockout && last) {
-    big = `R${last.round}`;
-    const won = last.opponentId ? last.winnerId !== last.opponentId : true;
-    under = last.status === "FINISHED" ? (won ? "through" : "out") : "in play";
-    bigColor = undefined;
-  } else {
-    big = scoreText(scoring, t.score);
-    bigColor = scoreColor(scoring, t.score, t.boardCount);
-  }
+  // Its name among the parts of its event.
+  const part =
+    parts.length > 0 ? partNames(parts)[parts.findIndex((p) => p.id === t.id)] : partNames([t])[0];
+  const hero = toSeat(t.heroSeat, "S");
+  const reviewed = played.filter((b) => b.review).length;
+  const reviews = useReviews({ hero, scoring: t.scoring });
+  // Where a review can be had of a board in the list.
+  const review = batch &&
+    batch.leftUsd > 0 && { ...reviews, pending: batch.pending, perBoardUsd: batch.perBoardUsd };
 
   return (
-    <Stack gap="sm" p="md" pt={4} maw={720} mx="auto">
-      <PageHeader
-        title={name}
-        back="/tournaments"
+    <TagsOf value={tagging}>
+      <Page
+        size="lg"
+        title={
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+            <KindSign family={t.family} kind={t.kind} coefficient={t.coefficient} level={t.level} />
+            {tournamentName(t)}
+          </span>
+        }
+        note={
+          <Facts>
+            <Fact icon={IconCalendar} label="日付">
+              {dayText(t.date)}
+            </Fact>
+            <span>{familyText(t.family, t.kind)}</span>
+            {part && <b>{part}</b>}
+            <Fact icon={IconScale} label="得点方式">
+              {scoring === "RAW" ? "素点" : scoring}
+            </Fact>
+          </Facts>
+        }
         right={
-          // A plain link: /api/export answers with the file as a download.
-          <ActionIcon
+          <Box ta={{ base: "left", xs: "right" }}>
+            <Text fz={28} fw={650} lh={1.2}>
+              {knockout && last ? `${last.round}回戦` : scoreText(scoring, t.score)}
+            </Text>
+            <Text fz="sm" c="dimmed">
+              <Facts>
+                {knockout && last ? (
+                  <MatchEnd match={ended(last)} />
+                ) : (
+                  t.rank !== null && (
+                    <Fact icon={IconUsers} label="順位">
+                      {rankText(t.rank, t.participantCount)}
+                    </Fact>
+                  )
+                )}
+                {t.awarded !== null && (
+                  <Fact icon={IconCoin} label="獲得ポイント">
+                    {t.awarded} BP
+                  </Fact>
+                )}
+              </Facts>
+            </Text>
+          </Box>
+        }
+      >
+        <Group gap="xs">
+          <TagButton on={{ tournament: t.id }} name={tournamentName(t)} />
+        </Group>
+
+        {parts.length > 0 && (
+          <Paper px="sm" py={2}>
+            <Stages parts={parts} current={t.id} />
+          </Paper>
+        )}
+
+        {batch && (
+          <BatchReview
+            reviews={reviews}
+            pending={batch.pending}
+            perBoardUsd={batch.perBoardUsd}
+            leftUsd={batch.leftUsd}
+          />
+        )}
+
+        {scoring !== "RAW" && reviewed > 0 && (
+          <Block
+            title="判断と結果"
+            note={`左上は判断が良くても結果が悪かったボード、右下はミスがあっても結果が良かったボードです。${reviewed < played.length ? `未レビューの${played.length - reviewed}ボードは含みません。` : ""}`}
+          >
+            <Luck boards={played} scoring={scoring} />
+          </Block>
+        )}
+
+        {knockout ? (
+          <Block title="回戦">
+            <Stack gap="sm">
+              {matches.map((m) => {
+                const own = boards.filter((b) => b.round === m.round);
+                return (
+                  <div key={m.id}>
+                    <Group justify="space-between" fz="sm" mb={own.length > 0 ? 4 : 0}>
+                      <Text fz="sm" fw={650}>
+                        {m.round}回戦
+                      </Text>
+                      <MatchEnd match={ended(m)} />
+                    </Group>
+                    {own.length > 0 && (
+                      <BoardList
+                        boards={own}
+                        hero={hero}
+                        scoring="IMP"
+                        versus
+                        review={review || null}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </Stack>
+          </Block>
+        ) : (
+          <Block title="ボード">
+            <BoardList boards={boards} hero={hero} scoring={scoring} review={review || null} />
+          </Block>
+        )}
+
+        <Group justify="space-between">
+          <BoardListKey />
+          {/* A plain link: /api/export answers with the file as a download. */}
+          <Button
             component="a"
             href={`/api/export?id=${t.id}`}
-            variant="subtle"
-            color="gray"
-            size="lg"
-            aria-label="Download PBN"
+            variant="default"
+            size="xs"
+            leftSection={<IconDownload size={15} />}
           >
-            <IconDownload size={20} />
-          </ActionIcon>
-        }
-      />
-
-      <Card withBorder padding="md">
-        <Stack gap="sm">
-          <Group justify="space-between" align="flex-start" wrap="nowrap">
-            <Group gap="sm" wrap="nowrap" miw={0}>
-              {t.family === "SERIES" && t.level ? (
-                <LevelCircle level={t.level} size={40} />
-              ) : (
-                <Tile>
-                  <TypeIcon family={t.family} kind={t.kind} size={20} />
-                </Tile>
-              )}
-              <Stack gap={0} miw={0}>
-                <Text fz="xs" c="dimmed">
-                  {subtitle} · {dateText(t.date)}
-                </Text>
-                <Group gap={6} wrap="nowrap">
-                  <Text fz={17} fw={700} truncate>
-                    {name}
-                  </Text>
-                  <BpBadge coefficient={t.coefficient} height={20} />
-                </Group>
-              </Stack>
-            </Group>
-            <Stack gap={0} align="flex-end" style={{ flexShrink: 0 }}>
-              <Mono fz={26} fw={600} c={bigColor}>
-                {big}
-              </Mono>
-              {under && (
-                <Group gap={4} c="dimmed" fz="xs" wrap="nowrap">
-                  {!knockout && <IconAward size={12} />}
-                  <span>{under}</span>
-                </Group>
-              )}
-            </Stack>
-          </Group>
-          <SimpleGrid
-            cols={t.awarded !== null ? 3 : 2}
-            pt="sm"
-            style={{ borderTop: "1px solid var(--mantine-color-default-border)" }}
-          >
-            <Stat
-              label="Played"
-              icon={<IconCards size={12} />}
-              value={`${played} / ${boards.length}`}
-            />
-            <Stat
-              label="Scoring"
-              icon={<IconScale size={12} />}
-              value={scoring === "RAW" ? "Points" : scoring}
-            />
-            {t.awarded !== null && (
-              <Stat label="Awarded" icon={<IconCoin size={12} />} value={`${t.awarded} BP`} />
-            )}
-          </SimpleGrid>
-        </Stack>
-      </Card>
-
-      {knockout ? (
-        <Knockout matches={matches} boards={boards} />
-      ) : (
-        <BoardList boards={boards} scoring={scoring} />
-      )}
-    </Stack>
-  );
-}
-
-const boardHref = (id: number) => routeUrl("/boards/[id]", { params: { id: String(id) } });
-
-function Contract({ b }: { b: Pick<BoardRow, "contract" | "declarer" | "tricks"> }) {
-  return (
-    <Box
-      style={{
-        display: "grid",
-        gridTemplateColumns: "75px 18px 28px",
-        gap: 6,
-        alignItems: "center",
-      }}
-    >
-      <ContractChip contract={b.contract} slot />
-      <Text fz="xs" fw={600} c="dimmed">
-        {b.declarer ?? ""}
-      </Text>
-      <Mono fz="sm">{resultText(parseContract(b.contract), b.tricks)}</Mono>
-    </Box>
-  );
-}
-
-function BoardList({ boards, scoring }: { boards: Array<BoardRow>; scoring: ScoringKind }) {
-  return (
-    <Section
-      icon={<IconCards size={14} />}
-      title="Boards"
-      right={
-        scoring === "IMP" ? "IMP vs field · score" : scoring === "MP" ? "MP% · score" : "score"
-      }
-    >
-      <RowCard>
-        {boards.map((b) => {
-          const notPlayed = b.status === "NO_CONTRACT_OR_PLAY";
-          const v = b.score;
-          const col =
-            v === null
-              ? undefined
-              : scoring === "MP"
-                ? pctColor(v)
-                : scoring === "IMP"
-                  ? impColor(v)
-                  : undefined;
-          return (
-            <UnstyledButton key={b.id} component={Link} href={boardHref(b.id)} style={rowStyle}>
-              <Mono fz="xs" c="var(--mantine-color-dimmed)">
-                <Box component="span" w={22} display="inline-block" ta="right">
-                  {b.boardNo}
-                </Box>
-              </Mono>
-              <Box flex={1} miw={0}>
-                {notPlayed ? (
-                  <Text fz="sm" c="dimmed">
-                    Not played
-                  </Text>
-                ) : (
-                  <Contract b={b} />
-                )}
-              </Box>
-              <Box w={56} ta="right">
-                <Mono fz={14} c={col}>
-                  {notPlayed
-                    ? ""
-                    : v === null
-                      ? "—"
-                      : scoring === "MP"
-                        ? `${v.toFixed(1)}%`
-                        : scoring === "IMP"
-                          ? rawText(v)
-                          : rawText(v)}
-                </Mono>
-              </Box>
-              <Box w={48} ta="right">
-                <Mono fz="xs" c="var(--mantine-color-dimmed)">
-                  {notPlayed ? "" : rawText(b.rawScore)}
-                </Mono>
-              </Box>
-            </UnstyledButton>
-          );
-        })}
-      </RowCard>
-    </Section>
-  );
-}
-
-function Knockout({ matches, boards }: { matches: Props["matches"]; boards: Array<BoardRow> }) {
-  return (
-    <>
-      <Section icon={<IconGitMerge size={14} />} title="Rounds">
-        <RowCard>
-          {matches.map((m) => {
-            const bye = !m.opponentId;
-            const won = bye || m.winnerId !== m.opponentId;
-            const diff = (m.ourScore ?? 0) - (m.theirScore ?? 0);
-            return (
-              <Box key={m.id} style={{ ...rowStyle, minHeight: 52 }}>
-                <Badge variant="default" radius="sm" size="lg" w={36} px={0}>
-                  R{m.round}
-                </Badge>
-                <Stack gap={0} flex={1}>
-                  <Text fw={500}>{bye ? "Bye" : `vs player ${m.opponentId}`}</Text>
-                  <Text fz="xs" c="dimmed">
-                    {m.boards} boards
-                  </Text>
-                </Stack>
-                <Stack gap={0} align="flex-end">
-                  {!bye && (
-                    <Mono fz={15} c={impColor(diff, 30)}>
-                      {m.ourScore}–{m.theirScore}
-                    </Mono>
-                  )}
-                  <Text fz="xs" c="dimmed">
-                    {bye ? "Through" : m.status !== "FINISHED" ? "In play" : won ? "Won" : "Lost"}
-                  </Text>
-                </Stack>
-              </Box>
-            );
-          })}
-        </RowCard>
-      </Section>
-      {matches
-        .filter((m) => boards.some((b) => b.roundNumber === m.round))
-        .map((m) => (
-          <Section key={m.id} icon={<IconCards size={14} />} title={`Round ${m.round} · boards`}>
-            <Group gap={10} px="sm" fz="xs" c="dimmed" wrap="nowrap">
-              <Box w={22} />
-              <Box flex={1}>You</Box>
-              <Box flex={1}>Other table</Box>
-              <Box w={34} ta="right">
-                IMP
-              </Box>
-            </Group>
-            <RowCard>
-              {boards
-                .filter((b) => b.roundNumber === m.round)
-                .map((b) => (
-                  <UnstyledButton
-                    key={b.id}
-                    component={Link}
-                    href={boardHref(b.id)}
-                    style={rowStyle}
-                  >
-                    <Box w={22} ta="right">
-                      <Mono fz="xs" c="var(--mantine-color-dimmed)">
-                        {b.matchBoardNumber ?? b.boardNo}
-                      </Mono>
-                    </Box>
-                    <Group flex={1} gap={6} wrap="nowrap">
-                      <ContractChip
-                        contract={b.status === "NO_CONTRACT_OR_PLAY" ? null : b.contract}
-                        slot
-                      />
-                      <Mono fz="xs" c="var(--mantine-color-dimmed)">
-                        {rawText(b.rawScore)}
-                      </Mono>
-                    </Group>
-                    <Group flex={1} gap={6} wrap="nowrap">
-                      <ContractChip contract={b.opponentContract} slot />
-                      <Mono fz="xs" c="var(--mantine-color-dimmed)">
-                        {rawText(b.opponentRawScore)}
-                      </Mono>
-                    </Group>
-                    <Box w={34} ta="right">
-                      <Mono fz={14} c={b.impDelta === null ? undefined : impColor(b.impDelta)}>
-                        {b.impDelta === null ? "—" : rawText(b.impDelta)}
-                      </Mono>
-                    </Box>
-                  </UnstyledButton>
-                ))}
-            </RowCard>
-          </Section>
-        ))}
-    </>
+            PBN
+          </Button>
+        </Group>
+      </Page>
+    </TagsOf>
   );
 }

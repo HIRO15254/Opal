@@ -17,7 +17,8 @@ import {
   toSeatOrNull,
 } from "../bridge";
 import type { DdCard } from "./dd";
-import { frenchLeadFrom, leadFrom, ORDER, returnFrom } from "./leads";
+import type { Agreement } from "./leads";
+import { agreementsAt, frenchLeadFrom, leadFrom, ORDER, returnFrom } from "./leads";
 
 export type Hand = Record<Suit, string>;
 
@@ -64,6 +65,19 @@ export interface ReadCard {
   note: string;
 }
 
+/**
+ * A final contract the auction would have ended in had the user called differently, named by the
+ * agent that reads the auction; the review sets it against the contract reached (simulate).
+ */
+export interface Alternative {
+  /** The user's call it is an alternative to, and the call the user could have made instead. */
+  call: number;
+  bid: string;
+  /** The final contract that would follow, e.g. "4S" or "3HX", and who would declare it. */
+  contract: string;
+  declarer: Seat;
+}
+
 /** The board columns the review reads (a `boards` row or a parsed PBN board). */
 export interface ReviewBoard {
   boardNo: number;
@@ -107,8 +121,10 @@ export interface View {
   won: { declarer: number; defence: number };
   /** Ids of the claims known by now. */
   claims: Array<string>;
-  /** On the opening lead: the card the lead agreements pick in each suit. */
-  systemic: Array<string>;
+  /** The carding agreements on the user's card when defending (agreementsAt). */
+  agreements: Array<Agreement>;
+  /** A card that does not try to win is an attitude signal. */
+  attitude: boolean;
 }
 
 export interface Info {
@@ -337,10 +353,16 @@ export function buildInfo(a: {
           ),
           won: { ...won },
           claims: claims.map((x) => x.id),
-          systemic:
-            c.n === 1
-              ? SUITS.filter((u) => hand[u]).map((u) => u + leadFrom(hand[u], suitContract))
-              : [],
+          ...(declaring
+            ? { agreements: [], attitude: false }
+            : agreementsAt({
+                hand,
+                seat: c.seat,
+                trumps: contract.strain === "NT" ? null : contract.strain,
+                sofar: row.slice(0, k).map((p) => ({ seat: p.seat, card: p.card })),
+                leads,
+                gone: cards.filter((x) => x.trick < c.trick).map((x) => x.card),
+              })),
         });
       }
       if (k === 0 && concealed.includes(c.seat)) {
@@ -355,7 +377,9 @@ export function buildInfo(a: {
           c.n === 1
             ? holdingsFor(rank, others, (h) =>
                 // Funbridge's robots in East-West lead by the French rules, partner by the user's.
-                (sameSide(c.seat, a.hero) ? leadFrom : frenchLeadFrom)(h, suitContract),
+                sameSide(c.seat, a.hero)
+                  ? leadFrom(h, suitContract).rank
+                  : frenchLeadFrom(h, suitContract),
               )
             : returning
               ? holdingsFor(rank, others, returnFrom).map((left) =>

@@ -2,7 +2,7 @@
 // Shared by the export route (selection) and the import page (live count). No DB imports.
 
 import type { Filter, FilterRow } from "./filters";
-import { matchesFilter, readFilter } from "./filters";
+import { EVERY, matchesFilter, readFilter } from "./filters";
 
 export interface ExportFilter {
   /** YYYY-MM-DD, inclusive; "" leaves that end open. */
@@ -18,7 +18,7 @@ export function readExportFilter(get: (key: string) => string | undefined): Expo
     const v = get(key);
     return v !== undefined && DAY.test(v) ? v : "";
   };
-  return { from: day("from"), to: day("to"), filter: readFilter(get) };
+  return { from: day("from"), to: day("to"), filter: readFilter(get, EVERY) };
 }
 
 export function matchesExport(r: FilterRow & { date: string }, f: ExportFilter): boolean {

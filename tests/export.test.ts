@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import { matchesExport, readExportFilter } from "../src/lib/export-filter";
+import { filterQuery, LISTED, matchesFilter, readFilter } from "../src/lib/filters";
 import { parsePbn, pbnFileName, writePbn } from "../src/lib/pbn";
 import { readZip, ZipWriter } from "../src/lib/zip";
 
@@ -66,5 +67,25 @@ describe("matchesExport", () => {
     expect(matchesExport(row, f({ from: "2025-9-5", to: "x" }))).toBe(true);
     expect(matchesExport(row, f({ type: "series" }))).toBe(false);
     expect(matchesExport(row, f({ type: "daily", scoring: "imp", boards: "played" }))).toBe(true);
+  });
+});
+
+const list = (q: Record<string, string>) => readFilter((k) => q[k], LISTED);
+
+describe("一覧の絞り込み", () => {
+  it("指定がなければ全ボードを終えたものだけ、書き出しは全件から始まる", () => {
+    const row = { family: "DAILY", kind: null, scoring: "MP", allPlayed: false };
+    expect(matchesFilter(row, list({}))).toBe(false);
+    expect(matchesFilter({ ...row, allPlayed: true }, list({}))).toBe(true);
+    expect(matchesFilter(row, list({ boards: "all" }))).toBe(true);
+    expect(matchesExport({ ...row, date: "2025-09-04" }, f({}))).toBe(true);
+  });
+
+  it("既定と違うものだけを URL に残し、読み戻すと同じになる", () => {
+    expect(filterQuery(list({}), "type", "series")).toEqual({ type: "series" });
+    const all = filterQuery(list({}), "boards", "all");
+    expect(all).toEqual({ boards: "all" });
+    expect(list(all).boards).toBe("all");
+    expect(filterQuery(list(all), "boards", "played")).toEqual({});
   });
 });

@@ -2,18 +2,21 @@ import {
   Alert,
   Anchor,
   Button,
-  Card,
   FileButton,
   Group,
+  NativeSelect,
   Progress,
+  SimpleGrid,
   Stack,
   Text,
+  TextInput,
 } from "@mantine/core";
-import { IconFileZip, IconUpload } from "@tabler/icons-react";
 import { action, Link } from "@void/react";
 import { useState } from "react";
-import { ExportCard } from "../src/components/ExportCard";
-import { PageHeader } from "../src/components/ui";
+import { Block, Page } from "../src/components/ui";
+import type { ExportFilter } from "../src/lib/export-filter";
+import { matchesExport, readExportFilter } from "../src/lib/export-filter";
+import { FILTERS } from "../src/lib/filters";
 import type { ParsedTournament } from "../src/lib/pbn";
 import { parsePbn } from "../src/lib/pbn";
 import { readZip } from "../src/lib/zip";
@@ -23,7 +26,7 @@ type Stage =
   | { kind: "idle" }
   | { kind: "reading" }
   | { kind: "ready"; tournaments: Array<ParsedTournament>; files: number; skipped: Array<string> }
-  | { kind: "sending"; done: number; total: number; failed: Array<string> }
+  | { kind: "sending"; done: number; total: number }
   | { kind: "done"; total: number; failed: Array<string> };
 
 async function readFiles(files: Array<File>) {
@@ -85,9 +88,8 @@ export default function ImportPage({ tournamentCount, exportRows }: Props) {
   // (not a Transition) so the progress bar moves while the requests run.
   const send = async (tournaments: Array<ParsedTournament>) => {
     const failed: Array<string> = [];
-    for (let i = 0; i < tournaments.length; i++) {
-      setStage({ kind: "sending", done: i, total: tournaments.length, failed });
-      const t = tournaments[i];
+    for (const [i, t] of tournaments.entries()) {
+      setStage({ kind: "sending", done: i, total: tournaments.length });
       const res = await action("/import?upload", { data: { payload: JSON.stringify(t) } });
       if (!res.ok) {
         failed.push(`${t.date} ${t.name}: ${res.error.message}`);
@@ -97,101 +99,134 @@ export default function ImportPage({ tournamentCount, exportRows }: Props) {
   };
 
   return (
-    <Stack gap="sm" p="md" pt={4} maw={720} mx="auto">
-      <PageHeader title="Import" />
-      <Card withBorder padding="md">
-        <Stack gap="sm">
-          <Text fw={600}>Funbridge History Exporter</Text>
-          <Text fz="sm" c="dimmed">
-            Choose the ZIP the exporter downloads, or one or more .pbn files. Tournaments you
-            imported before are replaced with the new data.
-          </Text>
-          <FileButton onChange={(f) => void pick(f)} accept=".pbn,.zip,application/zip" multiple>
-            {(props) => (
-              <Button
-                {...props}
-                leftSection={<IconFileZip size={16} />}
-                loading={stage.kind === "reading"}
-                disabled={stage.kind === "sending"}
-              >
-                Choose files
+    <Page size="xs" title="取り込み・書き出し" note={`今の記録は${tournamentCount}件です`}>
+      <Block
+        title="取り込む"
+        note="Funbridge History ExporterのZIPかPBNを選びます。取り込み済みのものは新しい内容に置き換わり、レビューは残ります。"
+      >
+        <Stack>
+          <Group>
+            <FileButton onChange={(f) => void pick(f)} accept=".pbn,.zip,application/zip" multiple>
+              {(props) => (
+                <Button
+                  {...props}
+                  variant={stage.kind === "ready" ? "default" : "filled"}
+                  loading={stage.kind === "reading"}
+                  disabled={stage.kind === "sending"}
+                >
+                  ファイルを選ぶ
+                </Button>
+              )}
+            </FileButton>
+            {stage.kind === "ready" && stage.tournaments.length > 0 && (
+              <Button onClick={() => void send(stage.tournaments)}>
+                {stage.tournaments.length}件を取り込む
               </Button>
             )}
-          </FileButton>
-          <Text fz="xs" c="dimmed">
-            {tournamentCount} tournaments in Opal now. To skip the files, create an API token in{" "}
-            <Anchor component={Link} href="/settings" fz="xs">
-              Settings
-            </Anchor>{" "}
-            and turn on &quot;Also send to Opal&quot; in the exporter&apos;s settings.
+          </Group>
+          {stage.kind === "ready" && (
+            <Text fz="sm">
+              {stage.files}ファイルに{stage.tournaments.length}件（
+              {stage.tournaments.reduce((n, t) => n + t.boards.length, 0)}ボード）ありました。
+              {stage.skipped.length > 0 && `読めなかったファイル: ${stage.skipped.join("、")}`}
+            </Text>
+          )}
+          {stage.kind === "sending" && (
+            <div>
+              <Progress value={(stage.done / stage.total) * 100} size="sm" aria-label="進み具合" />
+              <Text fz="sm" c="dimmed" mt={6}>
+                取り込んでいます（{stage.done} / {stage.total}）
+              </Text>
+            </div>
+          )}
+          {stage.kind === "done" && (
+            <Alert
+              color={stage.failed.length > 0 ? "red" : "green"}
+              title={
+                stage.total > 0
+                  ? `${stage.total - stage.failed.length}件を取り込みました`
+                  : "ファイルを読めませんでした"
+              }
+            >
+              {stage.failed.map((f) => (
+                <Text key={f} fz="sm">
+                  {f}
+                </Text>
+              ))}
+              {stage.total > stage.failed.length && (
+                <Anchor component={Link} href="/tournaments" fz="sm">
+                  記録を見る
+                </Anchor>
+              )}
+            </Alert>
+          )}
+          <Text fz="sm" c="dimmed">
+            <Anchor component={Link} href="/settings" fz="sm">
+              APIトークン
+            </Anchor>
+            を作ると、拡張機能から直接送れます。
           </Text>
         </Stack>
-      </Card>
+      </Block>
 
-      {stage.kind === "ready" && (
-        <Card withBorder padding="md">
-          <Stack gap="sm">
-            <Text>
-              Found <b>{stage.tournaments.length}</b> tournaments in {stage.files} files
-              {stage.tournaments.length > 0 && (
-                <> ({stage.tournaments.reduce((n, t) => n + t.boards.length, 0)} boards)</>
-              )}
-              .
-            </Text>
-            {stage.skipped.length > 0 && (
-              <Text fz="xs" c="dimmed">
-                Skipped (no boards or not PBN): {stage.skipped.join(", ")}
-              </Text>
-            )}
-            <Group>
-              <Button
-                leftSection={<IconUpload size={16} />}
-                disabled={stage.tournaments.length === 0}
-                onClick={() => void send(stage.tournaments)}
-              >
-                Import {stage.tournaments.length}
-              </Button>
-            </Group>
-          </Stack>
-        </Card>
-      )}
+      {exportRows.length > 0 && <Export rows={exportRows} />}
+    </Page>
+  );
+}
 
-      {stage.kind === "sending" && (
-        <Card withBorder padding="md">
-          <Stack gap="xs">
-            <Text fz="sm">
-              Importing {stage.done} / {stage.total}…
-            </Text>
-            <Progress value={(stage.done / Math.max(1, stage.total)) * 100} />
-          </Stack>
-        </Card>
-      )}
+const EVERYTHING: ExportFilter = readExportFilter(() => undefined);
 
-      {stage.kind === "done" && (
-        <Alert
-          color={stage.failed.length ? "red" : "green"}
-          variant="light"
-          title={stage.failed.length ? "Some tournaments failed" : "Import finished"}
-        >
-          <Stack gap={4}>
-            <Text fz="sm">
-              {stage.total - stage.failed.length} of {stage.total} imported.
-            </Text>
-            {stage.failed.map((f) => (
-              <Text key={f} fz="xs">
-                {f}
-              </Text>
+/**
+ * Downloads tournaments as a ZIP of PBN files, in the format the import above reads.
+ * A plain GET form to /api/export: the inputs are uncontrolled and the browser downloads the
+ * file. Changes only update the count of matching tournaments.
+ */
+function Export({ rows }: { rows: Props["exportRows"] }) {
+  const [filter, setFilter] = useState(EVERYTHING);
+  const matching = rows.filter((r) => matchesExport(r, filter)).length;
+  const first = rows.at(0)?.date;
+  const last = rows.at(-1)?.date;
+
+  return (
+    <Block
+      title="書き出す"
+      note="1セッション1ファイルのPBNをZIPで保存します。取り込み直すと元に戻せます。"
+    >
+      <form
+        method="get"
+        action="/api/export"
+        onChange={(e) => {
+          const data = new FormData(e.currentTarget);
+          setFilter(
+            readExportFilter((k) => {
+              const v = data.get(k);
+              return typeof v === "string" && v !== "" ? v : undefined;
+            }),
+          );
+        }}
+      >
+        <Stack>
+          <SimpleGrid cols={2} spacing="sm">
+            <TextInput name="from" label="この日から" type="date" min={first} max={last} />
+            <TextInput name="to" label="この日まで" type="date" min={first} max={last} />
+          </SimpleGrid>
+          <SimpleGrid cols={3} spacing="sm">
+            {FILTERS.map((f) => (
+              <NativeSelect
+                key={f.key}
+                name={f.key}
+                label={f.label}
+                data={f.options.map((o) => ({ value: o.value, label: o.label }))}
+              />
             ))}
-            <Group mt="xs">
-              <Button component={Link} href="/tournaments" variant="light" size="xs">
-                Open tournaments
-              </Button>
-            </Group>
-          </Stack>
-        </Alert>
-      )}
-
-      {exportRows.length > 0 && <ExportCard rows={exportRows} />}
-    </Stack>
+          </SimpleGrid>
+          <Group>
+            <Button type="submit" variant="default" disabled={matching === 0}>
+              {matching}件をZIPで保存
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Block>
   );
 }

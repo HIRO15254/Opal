@@ -1,28 +1,32 @@
 import type { InferProps } from "void";
 import { defineHandler, defineHead } from "void";
 import { requireAuth } from "void/auth";
-import { FILTERS, matchesFilter, readFilter } from "../../src/lib/filters";
+import { eventMatches, groupEvents } from "../../src/lib/events";
+import { LISTED, readFilter } from "../../src/lib/filters";
+import { listMarks } from "../../src/lib/review/journal";
+import { readTagging } from "../../src/lib/tags";
 import { listTournaments } from "../../src/lib/tournament-list";
 
 export type Props = InferProps<typeof loader>;
 
 export const loader = defineHandler(async (c) => {
   const user = requireAuth(c, { throwRedirect: "/login" });
-  const filter = readFilter((k) => c.req.query(k));
+  const filter = readFilter((k) => c.req.query(k), LISTED);
 
-  const rows = await listTournaments(user.id);
+  const [rows, marks, tagging] = await Promise.all([
+    listTournaments(user.id),
+    listMarks(user.id),
+    readTagging(user.id),
+  ]);
 
-  // Option counts are over all tournaments, so each sheet shows what a choice would leave.
-  const counts = Object.fromEntries(
-    FILTERS.map((f) => [
-      f.key,
-      Object.fromEntries(f.options.map((o) => [o.value, rows.filter((r) => o.test(r)).length])),
-    ]),
-  ) as Record<string, Record<string, number>>;
+  const events = groupEvents(rows.map((r) => ({ ...r, boards: marks.get(r.id) ?? [] })));
 
-  const list = rows.filter((r) => matchesFilter(r, filter));
-
-  return { filter, counts, total: rows.length, tournaments: list };
+  return {
+    filter,
+    tagging,
+    total: events.length,
+    events: events.filter((parts) => eventMatches(parts, filter)),
+  };
 });
 
-export const head = defineHead(() => ({ title: "Tournaments" }));
+export const head = defineHead(() => ({ title: "記録" }));

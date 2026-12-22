@@ -77,6 +77,9 @@ export function parseContract(c: string | null | undefined): Contract | null {
   return { level: Number(m[1]), strain, doubled: dbl === "X" || dbl === "XX" ? dbl : "" };
 }
 
+/** {4, H, X} → "4HX". */
+export const contractText = (c: Contract) => `${c.level}${c.strain}${c.doubled}`;
+
 /** Tricks over (+) or under (−) the contract, as "=", "+1", "−2". */
 export function resultText(c: Contract | null, tricks: number | null): string {
   if (!c || tricks === null) {
@@ -261,11 +264,62 @@ export function mergeField(rows: Array<FieldRow>): Array<FieldRow> {
   );
 }
 
+/** A final contract of the field: how many played it and what share of the field that is. */
+export interface FieldContract {
+  contract: string;
+  declarer: Seat | null;
+  count: number;
+  share: number;
+}
+
+const players = (rows: Array<FieldRow>) => rows.reduce((n, r) => n + r.count, 0);
+
+/** The field's final contracts whatever the tricks taken, most played first. */
+export function fieldContracts(rows: Array<FieldRow>): Array<FieldContract> {
+  const total = players(rows);
+  const map = new Map<string, FieldContract>();
+  for (const r of rows) {
+    const key = `${r.contract}|${r.declarer}`;
+    const found = map.get(key) ?? {
+      contract: r.contract,
+      declarer: r.declarer,
+      count: 0,
+      share: 0,
+    };
+    found.count += r.count;
+    found.share = found.count / total;
+    map.set(key, found);
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count);
+}
+
+/** Among the players in one contract: how many, and how many of them took more or fewer tricks. */
+export interface FieldTricks {
+  players: number;
+  more: number;
+  fewer: number;
+}
+
+/** How declarer's tricks compare with `tricks` among the field's declarers in the same contract. */
+export function fieldTricks(
+  rows: Array<FieldRow>,
+  contract: string,
+  declarer: Seat,
+  tricks: number,
+): FieldTricks {
+  const same = rows.filter(
+    (r) => r.contract === contract && r.declarer === declarer && r.tricks !== null,
+  );
+  return {
+    players: players(same),
+    more: players(same.filter((r) => (r.tricks ?? 0) > tricks)),
+    fewer: players(same.filter((r) => (r.tricks ?? 0) < tricks)),
+  };
+}
+
 export const ordinal = (n: number) => {
   const v = n % 100;
   const d = n % 10;
   const s = v >= 11 && v <= 13 ? "th" : d === 1 ? "st" : d === 2 ? "nd" : d === 3 ? "rd" : "th";
   return `${n.toLocaleString("en-US")}${s}`;
 };
-
-export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");

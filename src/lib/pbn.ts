@@ -49,6 +49,8 @@ export interface ParsedTournament {
   sourceId: string;
   /** The BIC event this part was played in (FunbridgeParentEventId). */
   parentSourceId: string | null;
+  /** The stage of that event: QUALIFIER | FINAL. */
+  stage: string | null;
   name: string;
   date: string; // YYYY-MM-DD
   family: Family;
@@ -253,6 +255,7 @@ export function parsePbn(text: string): Array<ParsedTournament> {
     out.push({
       sourceId: id,
       parentSourceId: str(pick("FunbridgeParentEventId")),
+      stage: str(pick("FunbridgeStage")),
       name: t.get("Event") ?? "Tournament",
       date: date(t),
       family: family(t.get("FunbridgeTournamentFamily")),
@@ -371,6 +374,7 @@ export function writePbn(t: PbnTournament): string {
     ...tag("FunbridgeOutcome", t.outcome),
     ...tag("FunbridgeParticipantCount", t.participantCount),
     ...tag("FunbridgeParentEventId", t.parentSourceId),
+    ...tag("FunbridgeStage", t.stage),
     ...tag("FunbridgePeriod", t.period),
     ...tag("FunbridgePeriodEndAt", t.periodEndAt),
     ...tag("FunbridgePeriodStartAt", t.periodStartAt),

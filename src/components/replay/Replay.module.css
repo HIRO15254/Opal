@@ -1,0 +1,113 @@
+/* On a wide screen the replay fills the window: the table and the reading side share it, with
+   the board's moments along the bottom. */
+.replay {
+  display: grid;
+  grid-template:
+    "head head" auto
+    "table panel" minmax(0, 1fr)
+    "rail rail" auto / minmax(0, 1fr) clamp(360px, 33vw, 470px);
+  gap: 12px;
+  height: calc(100dvh - 56px);
+  padding: 12px 20px 16px;
+}
+.bar {
+  display: none;
+}
+.head {
+  grid-area: head;
+}
+.table {
+  grid-area: table;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.tools {
+  display: flex;
+  gap: 8px;
+}
+.panel {
+  --face: var(--mantine-color-body);
+  grid-area: panel;
+  min-height: 0;
+  overflow-y: auto;
+  /* A shadow at an edge while there is more beyond it: the covers scroll, the shadows stay. */
+  background:
+    linear-gradient(var(--face) 40%, transparent) top / 100% 40px local,
+    linear-gradient(transparent, var(--face) 60%) bottom / 100% 40px local,
+    linear-gradient(rgb(0 0 0 / 0.09), transparent) top / 100% 12px scroll,
+    linear-gradient(transparent, rgb(0 0 0 / 0.09)) bottom / 100% 12px scroll,
+    var(--face);
+  background-repeat: no-repeat;
+}
+.rail {
+  grid-area: rail;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+}
+
+/* On a narrow one the page scrolls: one bar above, the table and what is said below it, and the
+   moments and steps within the thumb's reach. */
+@media (max-width: $mantine-breakpoint-md) {
+  .replay {
+    display: block;
+    height: auto;
+    padding: 0 0 calc(124px + env(safe-area-inset-bottom));
+  }
+  .bar {
+    position: sticky;
+    top: 0;
+    z-index: 90;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
+    align-items: center;
+    height: 52px;
+    padding-inline: 4px;
+    background: var(--mantine-color-body);
+    border-bottom: 1px solid var(--mantine-color-default-border);
+    line-height: 1.3;
+  }
+  .head {
+    display: none;
+  }
+  .table,
+  .panel {
+    overflow: visible;
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+  .table {
+    /* Where a new moment scrolls to: below the bar. */
+    scroll-margin-top: 52px;
+  }
+  .panel {
+    background: var(--face);
+  }
+  /* In the corners of the table, beside the name of the far seat. */
+  .tools {
+    position: absolute;
+    inset: 8px 10px auto;
+    z-index: 1;
+    justify-content: space-between;
+  }
+  :root .tools button {
+    min-height: 36px;
+    padding-inline: 10px;
+  }
+  .rail {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 90;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 6px 12px calc(8px + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+}

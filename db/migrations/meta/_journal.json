@@ -64,6 +64,41 @@
       "when": 1796747237666,
       "tag": "20261208162717_legal_trauma",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797833378600,
+      "tag": "20261221060938_stormy_pet_avengers",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797835673048,
+      "tag": "20261221064753_faulty_mikhail_rasputin",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797842003076,
+      "tag": "20261221083323_wet_nocturne",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797910637177,
+      "tag": "20261222033717_bored_white_queen",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797911687097,
+      "tag": "20261222035447_cold_salo",
+      "breakpoints": true
     }
   ]
 }

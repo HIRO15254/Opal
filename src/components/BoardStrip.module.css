@@ -1,0 +1,39 @@
+/* The rounds of a knockout apart. */
+.cell[data-round] {
+  margin-left: 7px;
+}
+/* A board of a session: its number, tinted by the worst decision its review found. */
+.cell {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 7px;
+  color: var(--mantine-color-dimmed);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+
+  @mixin hover {
+    border-color: var(--mantine-color-text);
+    color: var(--mantine-color-text);
+  }
+}
+.cell[data-graded] {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--at) 30%, transparent);
+  color: var(--mantine-color-text);
+
+  @mixin hover {
+    border-color: var(--at);
+  }
+}
+.cell[data-played="false"] {
+  border-style: dashed;
+}
+.cell[aria-current] {
+  border-color: var(--mantine-color-text);
+  box-shadow: 0 0 0 1px var(--mantine-color-text);
+  color: var(--mantine-color-text);
+}
