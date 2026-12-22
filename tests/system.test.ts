@@ -116,6 +116,13 @@ describe("規則の表が知らないこと", () => {
     expect(shown?.shows.hcp?.[0]).toBeLessThanOrEqual(8);
   });
 
+  it("トランスファーやステイマンで言ったスートを、持っているスートと数えない", () => {
+    // 3D after the transfer to hearts is a second suit: opener may not pass it.
+    expect(bids("S", "1NT - 2D - 2H - 3D -", "A5.K62.K875.KQ32")).not.toBe("Pass");
+    const shown = readCalls(auction("S", "1NT - 2D - 2H - 3D"), "S").find((c) => c.call === 7);
+    expect(shown?.shows.length?.D?.[0] ?? shown?.shows.either?.[0].length?.D?.[0]).toBe(4);
+  });
+
   it("エースを聞かれた答えや、スラムを探るコールを最後のコントラクトにしない", () => {
     // After 4NT and the answer, the asker goes back to the hearts they agreed on.
     const next = bids("N", "1H - 3H - 4NT - 5D -", "K74.QJ85.832.KQ3");

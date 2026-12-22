@@ -1226,8 +1226,13 @@ function later({ said, seat, known, forced }: Later): Array<Option> {
   const theirSuits = new Set(
     bids.filter((c) => !sameSide(c.seat, seat)).flatMap((c) => suitOf(c.text) ?? []),
   );
+  // A transfer, Stayman or a cuebid names a suit without having it.
+  const named = (c: Said): Suit | null => {
+    const u = suitOf(c.text);
+    return u && known[c.seat].length[u][0] > 2 ? u : null;
+  };
   const ourSuits = new Set(
-    bids.filter((c) => sameSide(c.seat, seat)).flatMap((c) => suitOf(c.text) ?? []),
+    bids.filter((c) => sameSide(c.seat, seat)).flatMap((c) => named(c) ?? []),
   );
   const at = (s: Strain) =>
     top.level + (bidRank({ level: top.level, strain: s, doubled: "" }) > bidRank(top) ? 0 : 1);
@@ -1364,7 +1369,7 @@ function later({ said, seat, known, forced }: Later): Array<Option> {
     if (theirSuits.has(u) || at(u) > 3) {
       continue;
     }
-    const mine = bids.some((c) => c.seat === seat && suitOf(c.text) === u);
+    const mine = bids.some((c) => c.seat === seat && named(c) === u);
     const jump = at(u) + 1;
     if (jump < 4) {
       if (mine) {
@@ -1410,8 +1415,8 @@ function later({ said, seat, known, forced }: Later): Array<Option> {
     });
   }
   // Back to partner's first suit rather than the second.
-  const first = bids.find((c) => c.seat === partner(seat) && suitOf(c.text) !== null);
-  const home = first ? suitOf(first.text) : null;
+  const first = bids.find((c) => c.seat === partner(seat) && named(c) !== null);
+  const home = first ? named(first) : null;
   if (home && ours && top.strain !== home && last.seat === partner(seat) && at(home) < 4) {
     add(
       `${at(home)}${home}`,
