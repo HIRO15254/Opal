@@ -6,5 +6,6 @@ dist
 .void-wrangler.jsonc
 .env
 .env.*
+.compute.env
 *.tsbuildinfo
 .DS_Store

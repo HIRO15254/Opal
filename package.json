@@ -11,6 +11,7 @@
     "test": "vp test run",
     "test:watch": "vp test",
     "typecheck": "tsc --noEmit",
+    "compute": "node --env-file-if-exists=.compute.env --import ./scripts/resolve.ts scripts/compute.ts",
     "db:generate": "void db generate",
     "db:migrate": "void db migrate",
     "db:seed": "void db seed",

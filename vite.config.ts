@@ -27,6 +27,8 @@ export default defineConfig({
   lint: {
     extends: [cloudflare],
     env: cloudflare.env,
+    // コマンドラインで動かすものは、画面に書くのが仕事
+    overrides: [{ files: ["scripts/**"], rules: { "no-console": "off" } }],
     ignorePatterns: [
       ...cloudflare.ignorePatterns,
       "**/dist/**",

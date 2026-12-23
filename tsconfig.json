@@ -10,5 +10,16 @@
     "types": ["void/env"],
     "jsx": "react-jsx"
   },
-  "include": ["src", "pages", "routes", "middleware", "crons", "queues", "workflows", "db", "tests"]
+  "include": [
+    "src",
+    "pages",
+    "routes",
+    "middleware",
+    "crons",
+    "queues",
+    "workflows",
+    "db",
+    "scripts",
+    "tests"
+  ]
 }

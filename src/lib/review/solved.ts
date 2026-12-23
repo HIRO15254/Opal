@@ -200,6 +200,12 @@ export function savedNumbers(
   return { sims: engine >= SIMS_SINCE ? calls.map((b) => b.sim ?? null) : [], odds };
 }
 
+/** Whether every number of the board is there, so that only its verdicts are to be made. */
+export const isWhole = (info: Info, solved: Solved | null): boolean =>
+  solved !== null &&
+  solved.sims.length >= info.calls.filter((c) => c.hero).length &&
+  solved.odds.length >= info.views.length;
+
 /** Deals drawn for each decision in the play. */
 const DEALS = 100;
 

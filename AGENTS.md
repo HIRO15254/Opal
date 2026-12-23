@@ -31,17 +31,18 @@
 
 ## コマンド
 
-| コマンド           | 内容                                                             |
-| ------------------ | ---------------------------------------------------------------- |
-| `pnpm dev`         | 開発サーバー（`vp dev`）。Cloudflare の実行環境（workerd）で動く |
-| `pnpm check`       | lint とフォーマットの確認（`vp check`）                          |
-| `pnpm fix`         | lint とフォーマットの自動修正                                    |
-| `pnpm typecheck`   | 型チェック                                                       |
-| `pnpm test`        | テスト（`vp test run`）                                          |
-| `pnpm build`       | 本番ビルド                                                       |
-| `pnpm db:generate` | スキーマの変更から SQL マイグレーションを生成                    |
-| `pnpm db:migrate`  | ローカルの D1 にマイグレーションを適用                           |
-| `pnpm deploy`      | Cloudflare にデプロイ（`void deploy`）                           |
+| コマンド           | 内容                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`         | 開発サーバー（`vp dev`）。Cloudflare の実行環境（workerd）で動く                                              |
+| `pnpm check`       | lint とフォーマットの確認（`vp check`）                                                                       |
+| `pnpm fix`         | lint とフォーマットの自動修正                                                                                 |
+| `pnpm typecheck`   | 型チェック                                                                                                    |
+| `pnpm test`        | テスト（`vp test run`）                                                                                       |
+| `pnpm build`       | 本番ビルド                                                                                                    |
+| `pnpm compute`     | サーバーが手元に任せたボードを計算して送る（`scripts/compute.ts`）。`ENGINE` を上げてデプロイしたあとに動かす |
+| `pnpm db:generate` | スキーマの変更から SQL マイグレーションを生成                                                                 |
+| `pnpm db:migrate`  | ローカルの D1 にマイグレーションを適用                                                                        |
+| `pnpm deploy`      | Cloudflare にデプロイ（`void deploy`）                                                                        |
 
 作業の最後に `pnpm check && pnpm typecheck && pnpm test && pnpm build` を通すこと。
 
@@ -87,6 +88,10 @@
   保存する（`src/lib/review/backlog.ts`）。重いボードは1回の上限（`void.config.ts` の `cpu_ms`、5分。Workers の有料プランが必要）を超えうるので、
   1判断ごとに `board_work` へ途中経過を残し、続きを次のメッセージに渡す。`crons/boards.ts` が15分ごとに、届かなかった分と
   `ENGINE` を上げたあとの全ボードを入れ直す（開発サーバーでは定期実行は動かないので、起動時に表示される curl で呼ぶ）。
+  Worker が計算するのは、初めてのボードと、保存済みの数字がそのまま使えるボードの判定の付け直しだけ。評価があって数字から
+  計算し直すボードは、前の評価のまま残して手元に任せる（CPU の料金を使わないため）。`pnpm compute` がそれを
+  `routes/api/compute/` から受け取り、全コアで計算して数字だけを返す。判定と保存はいつものキューが行う。
+  管理者の API トークンを `.compute.env` に `OPAL_TOKEN=opal_…` と書いておく（`.env.*` という名前だと Void が起動しない）。練習の問題は対象外で、Worker が作り直す。
   時間の大半はカードの確率（1ボード平均で30秒ほど、重いと2分）なので、前提（claims）が同じボードでは前の計算を引き継ぐ。
   `odds.ts`・`leads.ts`・`dds.wasm` の計算を変えたら、`ENGINE` と一緒に `solved.ts` の `ODDS_SINCE` も同じ値に上げる。
   ソルバーは `dds.wasm` を `src/lib/review/solver.ts` が直接動かす。bridge-dds 付属の読み込みコードは、開発サーバーでは動いても
