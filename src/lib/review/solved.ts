@@ -8,7 +8,7 @@ import { judgeCall } from "./calls";
 import type { PlaySolver } from "./dd";
 import { analysePlay } from "./dd";
 import { buildFacts } from "./facts";
-import type { Info, ReadCard, ReviewBoard } from "./info";
+import type { Claim, Info, ReadCard, ReviewBoard } from "./info";
 import { buildInfo, listCalls } from "./info";
 import type { Odds, Pause } from "./odds";
 import { analyseOdds } from "./odds";
@@ -23,6 +23,12 @@ import { readCalls } from "./system";
  * again. Reviews Claude wrote are left as they are.
  */
 export const ENGINE = 3;
+/**
+ * The first ENGINE with the odds of today (odds.ts, leads.ts, dds.wasm): what they gave is taken
+ * over where the claims are the same, for the odds take most of the time a board does. Set to
+ * ENGINE whenever the odds change.
+ */
+const ODDS_SINCE = 2;
 /** Stands for the model in reviews that Claude did not write. */
 export const AUTO = "auto";
 
@@ -156,17 +162,43 @@ export interface Solved {
 /** What the numbers of a review are, in the order they are kept in. */
 export const keptSims = (sims: Array<Sim | null>): Array<Sim> => sims.flatMap((x) => x ?? []);
 
-/** The numbers a saved review was made from; null when they are missing or of another version. */
-export const savedNumbers = (
-  saved: { engine: number | null; review: Review | null; odds: Array<Odds> | null } | null,
-): Solved | null =>
-  saved?.engine === ENGINE && saved.review && saved.odds
-    ? {
-        // In the order of the calls; Claude answers in any.
-        sims: [...saved.review.bidding].sort((a, b) => a.call - b.call).map((b) => b.sim ?? null),
-        odds: saved.odds,
-      }
+/**
+ * Whether computing the odds again would give the same: the deals are drawn from the claims, by
+ * the same chance every time.
+ */
+export const sameOdds = (
+  saved: { claims: Array<Claim> | null; odds: Array<Odds> },
+  info: Info,
+  scoring: string,
+): boolean =>
+  saved.odds.length === info.views.length &&
+  saved.odds.every((o) => o.unit === unitOf(scoring)) &&
+  JSON.stringify(saved.claims) === JSON.stringify(info.claims);
+
+/** The numbers a saved review was made from that still hold; null when none do. */
+export function savedNumbers(
+  saved: {
+    engine: number | null;
+    review: Review | null;
+    claims: Array<Claim> | null;
+    odds: Array<Odds> | null;
+  } | null,
+  info: Info,
+  scoring: string,
+): Solved | null {
+  if (!saved?.engine || !saved.review || !saved.odds) {
+    return null;
+  }
+  const { engine, review, claims, odds } = saved;
+  if (engine === ENGINE) {
+    // In the order of the calls; Claude answers in any.
+    const calls = [...review.bidding].sort((a, b) => a.call - b.call);
+    return { sims: calls.map((b) => b.sim ?? null), odds };
+  }
+  return engine >= ODDS_SINCE && sameOdds({ claims, odds }, info, scoring)
+    ? { sims: [], odds }
     : null;
+}
 
 /** Deals drawn for each decision in the play. */
 const DEALS = 100;

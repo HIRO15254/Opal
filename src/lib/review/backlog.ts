@@ -7,7 +7,7 @@ import { queues } from "void/queues";
 import { serverSolver } from "./dds-server";
 import { isReviewable } from "./journal";
 import type { Solved } from "./solved";
-import { AUTO, autoReview, ENGINE, readBoard, solveBoard } from "./solved";
+import { AUTO, autoReview, ENGINE, readBoard, savedNumbers, solveBoard } from "./solved";
 import type { OwnedBoard } from "./store";
 import { boardKey, findBoard, getSaved, saveCheck } from "./store";
 
@@ -16,7 +16,7 @@ export interface BoardMessage {
   boardId: number;
 }
 
-/** A board that has come to nothing this often is given up. */
+/** A board that was started this often without getting anywhere is given up. */
 const TRIES = 4;
 /** Boards the cron puts in the queue at a time. */
 const AT_ONCE = 500;
@@ -86,13 +86,13 @@ async function send(open: Array<Waiting>): Promise<void> {
     const some = open.slice(i, i + ROWS);
     await db
       .insert(boardWork)
-      .values(some.map((w) => ({ userId: w.userId, boardKey: w.key, engine: ENGINE })))
+      .values(some.map((w) => ({ userId: w.userId, boardKey: w.key, engine: ENGINE, tries: 0 })))
       .onConflictDoUpdate({
         target: [boardWork.userId, boardWork.boardKey],
         set: {
           // What an older version computed is of no use.
           solved: sql`case when ${boardWork.engine} = ${ENGINE} then ${boardWork.solved} end`,
-          tries: sql`case when ${boardWork.engine} = ${ENGINE} then ${boardWork.tries} + 1 else 1 end`,
+          tries: sql`case when ${boardWork.engine} = ${ENGINE} then ${boardWork.tries} else 0 end`,
           engine: ENGINE,
           updatedAt: now,
         },
@@ -105,26 +105,25 @@ async function send(open: Array<Waiting>): Promise<void> {
 export const enqueueTournament = async (id: number): Promise<void> => send(await findOpen(id));
 
 /**
- * Puts every board without verdicts in the queue that is not on its way already: a message lost,
- * or a board from before this version. Gives up those that keep failing.
+ * Puts every board without verdicts in the queue that is not there: a board from before this
+ * version, or one whose message was lost. As long as others get on, one that has not moved is
+ * only waiting for its turn. Gives up those that keep failing.
  */
 export async function enqueueLost(): Promise<number> {
-  const [open, busy] = await Promise.all([
+  const [open, work] = await Promise.all([
     findOpen(),
     db
-      .select({ userId: boardWork.userId, key: boardWork.boardKey })
+      .select({
+        userId: boardWork.userId,
+        key: boardWork.boardKey,
+        tries: boardWork.tries,
+        moved: sql<number>`${boardWork.updatedAt} > datetime('now', '-15 minutes')`,
+      })
       .from(boardWork)
-      .where(
-        and(
-          eq(boardWork.engine, ENGINE),
-          or(
-            sql`${boardWork.updatedAt} > datetime('now', '-1 hour')`,
-            sql`${boardWork.tries} >= ${TRIES}`,
-          ),
-        ),
-      ),
+      .where(eq(boardWork.engine, ENGINE)),
   ]);
-  const has = new Set(busy.map((b) => b.userId + b.key));
+  const moving = work.some((w) => w.moved && w.tries < TRIES);
+  const has = new Set(work.flatMap((w) => (moving || w.tries >= TRIES ? [w.userId + w.key] : [])));
   const lost = open.filter((w) => !has.has(w.userId + w.key)).slice(0, AT_ONCE);
   await send(lost);
   return lost.length;
@@ -148,10 +147,14 @@ const pause = () =>
     setTimeout(resolve, 0);
   });
 
-/** The numbers of a board and what they are about; null when there is nothing to judge. */
+/**
+ * The numbers of a board and what they are about, computed as far as neither `saved` nor `begun`
+ * has them; null when there is nothing to judge.
+ */
 export async function numbersOf(
   owned: OwnedBoard,
-  from?: Solved | null,
+  saved: Awaited<ReturnType<typeof getSaved>>,
+  begun?: Solved | null,
   goOn?: (solved: Solved) => Promise<boolean>,
 ) {
   const solver = serverSolver();
@@ -159,11 +162,12 @@ export async function numbersOf(
   if (!read) {
     return null;
   }
+  const kept = savedNumbers(saved, read.info, owned.scoring);
   const solved = await solveBoard({
     solver,
     info: read.info,
     scoring: owned.scoring,
-    from,
+    from: begun ? { sims: begun.sims, odds: kept?.odds ?? begun.odds } : kept,
     goOn,
     pause,
   });
@@ -190,16 +194,19 @@ export async function computeBoard(message: BoardMessage): Promise<void> {
     await drop(userId, [key]);
     return;
   }
+  const mine = and(eq(boardWork.userId, userId), eq(boardWork.boardKey, key));
+  await db
+    .update(boardWork)
+    .set({ tries: sql`${boardWork.tries} + 1`, updatedAt: now })
+    .where(mine);
   const until = Date.now() + TURN_MS;
   const found = await numbersOf(
     owned,
+    saved,
     work?.engine === ENGINE ? work.solved : null,
     async (solved) => {
       // Kept after every decision: the Worker may be stopped at any time.
-      await db
-        .update(boardWork)
-        .set({ solved, updatedAt: now })
-        .where(and(eq(boardWork.userId, userId), eq(boardWork.boardKey, key)));
+      await db.update(boardWork).set({ solved, tries: 0, updatedAt: now }).where(mine);
       return Date.now() < until;
     },
   );

@@ -214,7 +214,7 @@ export const boardWork = sqliteTable(
     boardKey: text("board_key").notNull(),
     engine: integer("engine").notNull(),
     solved: text("solved", { mode: "json" }).$type<Solved>(), // null before the first decision
-    // How often it was put in the queue without coming to an end.
+    // How often it was started since it last got anywhere.
     tries: integer("tries").notNull().default(1),
     updatedAt: text("updated_at")
       .notNull()

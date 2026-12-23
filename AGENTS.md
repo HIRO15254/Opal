@@ -81,6 +81,8 @@
   保存する（`src/lib/review/backlog.ts`）。重いボードは1回の上限（`void.config.ts` の `cpu_ms`、5分。Workers の有料プランが必要）を超えうるので、
   1判断ごとに `board_work` へ途中経過を残し、続きを次のメッセージに渡す。`crons/boards.ts` が15分ごとに、届かなかった分と
   `ENGINE` を上げたあとの全ボードを入れ直す（開発サーバーでは定期実行は動かないので、起動時に表示される curl で呼ぶ）。
+  時間の大半はカードの確率（1ボード平均で30秒ほど、重いと2分）なので、前提（claims）が同じボードでは前の計算を引き継ぐ。
+  `odds.ts`・`leads.ts`・`dds.wasm` の計算を変えたら、`ENGINE` と一緒に `solved.ts` の `ODDS_SINCE` も同じ値に上げる。
   ソルバーは `dds.wasm` を `src/lib/review/solver.ts` が直接動かす。bridge-dds 付属の読み込みコードは、開発サーバーでは動いても
   本番の Workers では動かない。bridge-dds を上げたら `tests/solver.test.ts` が落ちるので `dds.wasm` も取り出し直す。
   判定は `src/lib/review/solved.ts` が Claude のレビューと同じ形（`Review`、`model` は `AUTO`）で作る。規則や判定を変えたら同じ

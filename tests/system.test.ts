@@ -6,7 +6,8 @@ import { judgeCall } from "../src/lib/review/calls";
 import { gradesOf, tallyOf } from "../src/lib/review/grade";
 import type { Hand, Info } from "../src/lib/review/info";
 import { simulateCall } from "../src/lib/review/sim";
-import { autoReview, readBoard, solveBoard } from "../src/lib/review/solved";
+import type { Odds } from "../src/lib/review/odds";
+import { autoReview, readBoard, sameOdds, solveBoard } from "../src/lib/review/solved";
 import { chooseCall, menuAt, readCalls } from "../src/lib/review/system";
 
 const auction = (dealer: Seat, calls: string) =>
@@ -160,6 +161,18 @@ describe("計算だけの評価", () => {
     expect(v.verdict).toBe("mistake");
     expect(v.indicated).not.toContain("6NT");
   }, 60_000);
+
+  it("前の版の確率は、前提も方式も同じときだけ引き継ぐ", () => {
+    const [view] = info.views;
+    const one: Odds = { deals: 1, loose: 0, unit: "imp", options: [], seats: [], honors: [] };
+    const saved = { claims: info.claims, odds: [one] };
+    const played = { ...info, views: [view] };
+    expect(sameOdds(saved, played, "IMP")).toBe(true);
+    expect(sameOdds(saved, played, "MP")).toBe(false);
+    expect(sameOdds({ ...saved, claims: [] }, played, "IMP")).toBe(false);
+    // A decision more than there was then.
+    expect(sameOdds(saved, { ...info, views: [view, view] }, "IMP")).toBe(false);
+  });
 
   it("途中で止めて続きから計算しても、同じ結果になる", async () => {
     const whole = await solveBoard({ solver: dds, info, scoring: "IMP" });

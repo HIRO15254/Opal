@@ -5,7 +5,6 @@ import { canReview } from "../../../../src/lib/admin";
 import { asHttp } from "../../../../src/lib/claude";
 import { numbersOf } from "../../../../src/lib/review/backlog";
 import { REVIEW_MODEL, writeReview } from "../../../../src/lib/review/run";
-import { savedNumbers } from "../../../../src/lib/review/solved";
 import { findBoard, getSaved, saveReview } from "../../../../src/lib/review/store";
 
 // POST /api/boards/:id/review — Claude explains every call and card the user chose, over what was
@@ -20,7 +19,7 @@ export const POST = defineHandler(async (c) => {
   if (!owned) {
     throw new HTTPException(404, { message: "ボードが見つかりません" });
   }
-  const found = await numbersOf(owned, savedNumbers(await getSaved(user.id, owned.key)));
+  const found = await numbersOf(owned, await getSaved(user.id, owned.key));
   if (!found?.solved) {
     throw new HTTPException(409, {
       message: "このボードには評価できるコントラクトかビッドの記録がありません",
