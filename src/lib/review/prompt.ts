@@ -122,9 +122,9 @@ There are no odds for calls: you give the verdict and the indicated calls. Deriv
 - Where the sheet says the user's hand does NOT fit what their own call shows, that is a conflict: explain it and judge it.
 - Take every range and meaning from the claims and the system card as written, not from habit; where the system card differs from a framework entry, the system card wins. When it is silent on a call, say so.
 - When several calls are equally well supported, they are all indicated. Name and weigh only calls the laws allow at that point: X only over the opponents' bid, never over partner's or the user's own; XX only over their double; a bid only above the last one.
-- SYSTEM under a DECIDE of the auction names the call the app's own reading of the system card has this hand make. It is a program's first idea, not a verdict: follow the system card where the two differ.
+- SYSTEM under a DECIDE of the auction names the call the app's own reading of the system card has this hand make. It is a program's first idea, not a verdict: follow the system card where the two differ. Two notes after it settle the matter, though, whatever the simulation says. "the one right call": the rules prescribe the call for this hand and the user made it; the verdict is fine and it is the only indicated call. "BREAKS it": the rules, or the order in which every course has a hand described, left no choice, and the user made another call; the verdict is questionable, or a mistake when the simulation shows a loss clear of the sampling error, and the SYSTEM call is the indicated one. Say what the user's call fails to tell partner.
 - SIMULATION under a DECIDE of the auction: deals were drawn to fit the user's hand and the claims above that call. On each of them the auction went on after the user's call, and after each other call named, by the rules of the system cards with all four hands bidding their own cards, and the contract reached was played double dummy; the results are compared deal by deal at the board's scoring. The bidding on is a program's and double dummy play only approximates play at the table, so use it as the measure of what a call at that point risks: an alternative with no clear difference is not worth a "mistake", and when the alternative that is indicated gains clear of the sampling error, the stake's level is the one the sheet states for it. The system card still decides what a call shows: a call that the system card forbids for this hand stays at least questionable, however it fares.
-Verdicts for calls: good = the indicated call needed an inference beyond the routine, and the user found it. fine = the user's call is one of the indicated calls. questionable = another call follows, but the user's has a defensible logic or the inference was hard. mistake = what the user knew pointed clearly to another call.
+Verdicts for calls: good = no rule prescribes a call, the indicated one needed an inference beyond the routine, and the user found it. fine = the user's call is one of the indicated calls. questionable = another call follows, but the user's has a defensible logic or the inference was hard. mistake = what the user knew pointed clearly to another call.
 Stake of a call that is questionable or a mistake: what the user's call risks against the indicated one at this scoring, from the hands that fit what was known. large = a game or slam bonus, a doubled penalty or a wrong strain at game level (about 5 IMPs or more; a near bottom at matchpoints). medium = a partscore swing or a close game (about 2 to 5 IMPs; clearly below average at matchpoints). small = a few points, or a loss only on unlikely hands (under 2 IMPs). The text says in one sentence what can be lost, e.g. "ゲームボーナスを逃す（IMPで約6）".
 
 WRITING
@@ -320,6 +320,16 @@ export function parseReview(
     }
     if (!follows && item.reasoning.conflict === "") {
       issues.push(`bidding: call ${item.call}: ${NO_CONFLICT}`);
+    }
+    if (call.rule === "kept" && item.verdict !== "fine") {
+      issues.push(
+        `bidding: call ${item.call}: ${call.text} is the one right call by the rules; the verdict must be fine`,
+      );
+    }
+    if (call.rule === "broken" && follows) {
+      issues.push(
+        `bidding: call ${item.call}: ${call.text} breaks the rule the SYSTEM line names; the verdict must be questionable or mistake`,
+      );
     }
     if (item.knowledge.length === 0) {
       issues.push(

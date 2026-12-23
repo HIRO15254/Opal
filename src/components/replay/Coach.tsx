@@ -312,7 +312,7 @@ export function Coach({
           ))}
           {call?.unread && (
             <Text fz="sm" c="dimmed">
-              決まった意味を読み取れないコールなので、評価していません。
+              評価の根拠になる規則も計算もないコールなので、評価していません。
             </Text>
           )}
           {m.own && !reviewed && (

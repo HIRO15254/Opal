@@ -7,10 +7,10 @@ import { BANDS, levelOf } from "./odds";
 import type { Review } from "./prompt";
 
 /**
- * Best first. `good`: a call Claude found better than the obvious one. `best`: a card that gives
- * up nothing. `fine`: a sound call, or a card that gives up less than the band allows. `close`:
- * a card that gives up something on average, but within the sampling error. `blunder`: a mistake
- * whose loss is large (BANDS' `large`), or a call whose stake Claude rated large.
+ * Best first. `good`: a call better than any the system would think of. `best`: the call the system
+ * makes, or a call or card that gives up nothing. `fine`: one that gives up less than the band
+ * allows. `close`: one that gives up more on average, but not enough to hold against it. `blunder`:
+ * a mistake whose loss is large (BANDS' `large`), or a call whose stake is.
  */
 export const GRADES = [
   "good",
@@ -62,9 +62,21 @@ export function gradeOfCard(p: {
   }
 }
 
-/** A call of the user's: a mistake is a blunder when its stake is large. */
-export function gradeOfCall(b: Pick<Review["bidding"][number], "verdict" | "stake">): Grade {
-  return b.verdict === "mistake" && b.stake?.level === "large" ? "blunder" : b.verdict;
+/**
+ * A call of the user's: a mistake is a blunder when its stake is large. A sound one was compared
+ * only where the system left a choice; without a comparison nothing could have been better.
+ */
+export function gradeOfCall(
+  b: Pick<Review["bidding"][number], "verdict" | "stake" | "sim">,
+): Grade {
+  if (b.verdict === "mistake") {
+    return b.stake?.level === "large" ? "blunder" : "mistake";
+  }
+  if (b.verdict !== "fine") {
+    return b.verdict;
+  }
+  const loss = Math.max(0, ...(b.sim?.options.map((o) => o.gain) ?? []));
+  return loss === 0 || !b.sim ? "best" : levelOf(loss, BANDS[b.sim.unit]) > 0 ? "close" : "fine";
 }
 
 /** How many doubtful decisions of each kind a review found. */

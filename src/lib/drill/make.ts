@@ -112,9 +112,10 @@ function gradeOf(j: JudgedCall, loss: number, sure: number, unit: Scored, want: 
     return doubtful(grade) ? grade : "questionable";
   }
   const grade = gradeOfCall(j);
-  if (doubtful(grade)) {
+  if (doubtful(grade) || grade === "good") {
     return grade;
   }
+  // The answer the drill teaches is the one best call.
   return want ? "best" : levelOf(loss, BANDS[unit]) > 0 ? "close" : "fine";
 }
 

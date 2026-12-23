@@ -693,6 +693,17 @@ describe("judge", () => {
     expect(gradeOfCall({ verdict: "good" })).toBe("good");
   });
 
+  it.each([
+    ["nothing to compare it with", null, "best"],
+    ["no other call gains", -0.4, "best"],
+    ["another gains less than the band", 0.2, "fine"],
+    ["another gains more on average", 0.9, "close"],
+  ])("grades a sound call by the others: %s", (_, gain, grade) => {
+    const sim =
+      gain === null ? undefined : { ...close, options: [{ ...close.options[0], gain, sure: 0 }] };
+    expect(gradeOfCall({ verdict: "fine", sim })).toBe(grade);
+  });
+
   it("grades the lab's cards at the lab's bands", () => {
     const bands = { fine: 0.3, mistake: 1.5 };
     expect(gradeOfLoss(0, 0, "imp", bands)).toBe("best");

@@ -5,6 +5,7 @@ import type { Seat } from "../bridge";
 import { isSuit, nextSeat, ordinal, partner, sameSide, SUITS } from "../bridge";
 import type { Unit } from "../score";
 import { isVulnerable } from "../score";
+import { brokenAt, isRuled } from "./duty";
 import type { Claim, FactCall, FactCard, Info } from "./info";
 import { describe, fits, handHcp, showHand } from "./info";
 import type { Tag } from "./knowledge";
@@ -26,9 +27,12 @@ export interface ReviewInput {
 export interface BoardFacts {
   /**
    * `known`: ids of the claims the user had when making the call (the call's own included).
-   * `sim`: the call against the others that came into question.
+   * `sim`: the call against the others that came into question. `rule`: whether the call kept the
+   * rule of the system card for the hand, or broke one that left no choice (duty.ts).
    */
-  calls: Array<FactCall & { known: Array<string>; sim: Sim | null }>;
+  calls: Array<
+    FactCall & { known: Array<string>; sim: Sim | null; rule: "kept" | "broken" | null }
+  >;
   /** `judged` is set for the user's decisions: the verdict the odds give. */
   cards: Array<FactCard & { known: Array<string>; judged: Judged | null }>;
   claims: Array<Claim>;
@@ -70,6 +74,11 @@ function layout(when: Why["when"]): string {
 const line = (c: Claim, gone: Array<string> = []) =>
   `${c.id} [${c.certainty}] ${c.seat}: ${describe(c.shows, gone)} (${c.note})`;
 
+const RULE = {
+  kept: "; the user made it: the one right call",
+  broken: "; it left no choice, and the user's call BREAKS it",
+};
+
 export function buildFacts(a: ReviewInput): BoardFacts {
   const { info } = a;
   const { hero, declarer, dummy, declaring, contract, mine } = info;
@@ -109,6 +118,19 @@ export function buildFacts(a: ReviewInput): BoardFacts {
     "",
     "AUCTION (in order; DECIDE = the user's turn, the call made follows ->; indented: what the call shows)",
   ];
+  const choices = info.calls.map((c) => {
+    const choice = c.hero ? choiceAt(info, c.n) : null;
+    const want = choice?.want ?? null;
+    const rule: BoardFacts["calls"][number]["rule"] =
+      choice === null || want === null
+        ? null
+        : want.call === c.text && isRuled(want)
+          ? "kept"
+          : brokenAt(info, c.n, choice)
+            ? "broken"
+            : null;
+    return { want, rule };
+  });
   for (const c of info.calls) {
     lines.push(`${c.n} ${c.seat} ${c.hero ? `DECIDE -> ${c.text}` : c.text}`);
     for (const claim of info.claims) {
@@ -119,11 +141,11 @@ export function buildFacts(a: ReviewInput): BoardFacts {
         lines.push(`    ${line(claim)}${own}`);
       }
     }
-    if (c.hero) {
-      const { want } = choiceAt(info, c.n);
-      if (want) {
-        lines.push(`    SYSTEM: ${want.call}${want.rule ? ` (${want.rule})` : ", by judgement"}`);
-      }
+    const { want, rule } = choices[c.n - 1];
+    if (want) {
+      lines.push(
+        `    SYSTEM: ${want.call}${want.rule ? ` (${want.rule})` : ", by judgement"}${rule ? RULE[rule] : ""}`,
+      );
     }
     const sim = a.sims.find((s) => s.call === c.n);
     if (c.hero && sim) {
@@ -153,6 +175,7 @@ export function buildFacts(a: ReviewInput): BoardFacts {
     ...c,
     known: info.claims.flatMap((x) => (x.phase === "auction" && x.n <= c.n ? [x.id] : [])),
     sim: (c.hero && a.sims.find((s) => s.call === c.n)) || null,
+    rule: choices[c.n - 1].rule,
   }));
   const judged = info.views.map((v, i) => judge(a.odds[i], info.cards[v.n - 1].card, v.agreements));
   const cards = info.cards.map((c) => {

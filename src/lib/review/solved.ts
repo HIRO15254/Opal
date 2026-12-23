@@ -22,13 +22,15 @@ import { readCalls } from "./system";
  * Raised whenever the systems, the odds or the verdicts change enough to compute every board
  * again. Reviews Claude wrote are left as they are.
  */
-export const ENGINE = 3;
+export const ENGINE = 5;
 /**
  * The first ENGINE with the odds of today (odds.ts, leads.ts, dds.wasm): what they gave is taken
  * over where the claims are the same, for the odds take most of the time a board does. Set to
  * ENGINE whenever the odds change.
  */
 const ODDS_SINCE = 2;
+/** The same for the comparisons of the calls (sim.ts, system.ts). */
+const SIMS_SINCE = 3;
 /** Stands for the model in reviews that Claude did not write. */
 export const AUTO = "auto";
 
@@ -190,14 +192,12 @@ export function savedNumbers(
     return null;
   }
   const { engine, review, claims, odds } = saved;
-  if (engine === ENGINE) {
-    // In the order of the calls; Claude answers in any.
-    const calls = [...review.bidding].sort((a, b) => a.call - b.call);
-    return { sims: calls.map((b) => b.sim ?? null), odds };
+  if (engine !== ENGINE && !(engine >= ODDS_SINCE && sameOdds({ claims, odds }, info, scoring))) {
+    return null;
   }
-  return engine >= ODDS_SINCE && sameOdds({ claims, odds }, info, scoring)
-    ? { sims: [], odds }
-    : null;
+  // In the order of the calls; Claude answers in any.
+  const calls = [...review.bidding].sort((a, b) => a.call - b.call);
+  return { sims: engine >= SIMS_SINCE ? calls.map((b) => b.sim ?? null) : [], odds };
 }
 
 /** Deals drawn for each decision in the play. */

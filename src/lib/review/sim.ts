@@ -8,6 +8,7 @@ import { contractText, nextSeat, parseContract, sameSide, SEATS, SUITS } from ".
 import type { Scored } from "../score";
 import { against, contractScore, isVulnerable } from "../score";
 import type { PlaySolver } from "./dd";
+import { isRuled } from "./duty";
 import type { Certainty, Claim, Hand, Info } from "./info";
 import { CONFIDENCE, fits } from "./info";
 import { ORDER } from "./leads";
@@ -83,7 +84,7 @@ export function choiceAt(info: Pick<Info, "calls" | "hero" | "mine">, n: number)
   const others = [...new Set([want, ...suits].flatMap((o) => o?.call ?? []))]
     .filter((x) => x !== text)
     .slice(0, OTHERS);
-  const settled = others.length === 0 || (want?.call === text && want.certainty === "agreed");
+  const settled = others.length === 0 || (want?.call === text && isRuled(want));
   return { menu, want, others, settled };
 }
 

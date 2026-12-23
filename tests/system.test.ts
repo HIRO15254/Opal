@@ -3,8 +3,9 @@ import { describe, expect, it } from "vite-plus/test";
 import type { Seat } from "../src/lib/bridge";
 import { nextSeat } from "../src/lib/bridge";
 import { judgeCall } from "../src/lib/review/calls";
-import { gradesOf, tallyOf } from "../src/lib/review/grade";
+import { gradeOfCall, gradesOf, tallyOf } from "../src/lib/review/grade";
 import type { Hand, Info } from "../src/lib/review/info";
+import type { Sim } from "../src/lib/review/sim";
 import { simulateCall } from "../src/lib/review/sim";
 import type { Odds } from "../src/lib/review/odds";
 import { autoReview, readBoard, sameOdds, solveBoard } from "../src/lib/review/solved";
@@ -88,6 +89,88 @@ describe("judgeCall", () => {
     expect(v.verdict).toBe("questionable");
     expect(v.indicated).toEqual(["1D"]);
     expect(v.reasoning).toMatchObject({ conflict: expect.stringContaining("13HCP") });
+  });
+});
+
+/** The user's call `n` against others that gain so much, clear of the sampling error. */
+const against = (n: number, options: Array<[bid: string, gain: number, sure: number]>): Sim => {
+  const end = { contract: "3NT", declarer: "S" as const, make: 0.5, tricks: 9, score: 0 };
+  return {
+    call: n,
+    deals: 80,
+    loose: 0,
+    unit: "imp",
+    played: end,
+    options: options.map(([bid, gain, sure]) => ({ ...end, bid, gain, sure })),
+  };
+};
+const gradeAt = (
+  dealer: Seat,
+  calls: string,
+  cards: string,
+  options: Array<[bid: string, gain: number, sure: number]> = [],
+) => {
+  const n = calls.split(" ").length;
+  const v = judgeCall(
+    about(cards, dealer, calls),
+    n,
+    "imp",
+    options.length > 0 ? against(n, options) : null,
+  );
+  return v.unread ? "unread" : gradeOfCall(v);
+};
+
+describe("規則が1つに決めるコール", () => {
+  it("規則どおりなら、計算がほかを勧めても最善", () => {
+    expect(gradeAt("S", "1S", "AK942.A.986.KT93", [["1C", 3, 2]])).toBe("best");
+    // An ask for aces is answered, whatever the numbers make of it.
+    const asked = "1D - 1H - 3H - 4D - 4S - 4NT -";
+    expect(gradeAt("N", `${asked} 5H`, "AK76.KJ93.J72.AJ")).toBe("best");
+    expect(gradeAt("N", `${asked} 5C`, "AK76.KJ93.J72.AJ", [["5H", -4.2, -3.1]])).toBe(
+      "questionable",
+    );
+  });
+
+  it.each([
+    ["5枚メジャーを隠す", "S", "1C", "AK942.A.986.KT93", "1S"],
+    ["16点のバランスを 1NT にしない", "S", "1D", "32.AKQ.KJ65.K954", "1NT"],
+    ["5-4-2-2 の5枚メジャーを 1NT にする", "S", "1NT", "AQ753.K7.KJ83.A2", "1S"],
+    ["オープンの手でパス", "S", "Pass", "AQ9653.J.KQ986.2", "1S"],
+    ["メジャーのサポートを隠す", "S", "1C - 1S - 1NT", "A652.K98.A4.QJ83", "2S"],
+    ["1レベルの4枚スートを飛ばす", "S", "1C - 1D - 1NT", "J97.KT54.K75.AJ9", "1H"],
+    ["4-4 のメジャーを上から言う", "N", "1D - 1S", "AJ98.J632.852.K9", "1H"],
+    ["ステイマンを使わない", "N", "1NT - 3NT", "KQ42.QT63.K43.43", "2C"],
+  ] as const)("%sと疑問、計算でも損ならミス", (_, dealer, calls, cards, right) => {
+    expect(gradeAt(dealer, calls, cards)).toBe("questionable");
+    expect(gradeAt(dealer, calls, cards, [[right, 2, 1]])).toBe("mistake");
+    const n = calls.split(" ").length;
+    const v = judgeCall(about(cards, dealer, calls), n, "imp", null);
+    expect(v.indicated).toEqual([right]);
+    expect(v.reasoning).toMatchObject({ conflict: expect.stringMatching(/\[S\d/) });
+  });
+
+  it.each([
+    ["5-3-3-2 の5枚メジャーは 1NT でもよい", "S", "1NT", "A6543.KT5.KQ2.K8"],
+    ["15点は 1NT の境目", "S", "1C", "K74.QT75.K63.AK7"],
+    ["形のない12点はパスでもよい", "S", "Pass", "T6.Q96.AKJ4.Q643"],
+    ["♦を飛ばして4枚メジャーを言ってもよい", "N", "1C - 1H", "Q82.QT84.KJT9.A2"],
+    ["平らな手はステイマンを省いてもよい", "N", "1NT - 3NT", "KQ42.Q63.K43.J43"],
+    ["オーバーコールは義務ではない", "E", "1H Pass", "AJ974.632.52.AJ9"],
+  ] as const)("%s", (_, dealer, calls, cards) => {
+    expect(gradeAt(dealer, calls, cards)).toBe("best");
+  });
+
+  it("規則で決まらない場面で、システムにない一番のコールは好判断", () => {
+    // A pass with six good hearts behind the one who bid them.
+    const hand = "875.AKJ872.A7.K4";
+    expect(gradeAt("W", "2D - 2H Pass", hand, [["3H", -4, -3]])).toBe("good");
+    const v = judgeCall(about(hand, "W", "2D - 2H Pass"), 4, "imp", against(4, [["3H", -4, -3]]));
+    expect(v.reasoning).toMatchObject({
+      follows: expect.stringContaining("3Hより、平均で4.00 IMP良い結果になる"),
+    });
+    expect(gradeAt("W", "2D - 2H Pass", hand, [["3H", -4, -1]])).toBe("best");
+    // The system's own call is no more than right, however far ahead.
+    expect(gradeAt("N", "1H - 3H", "K74.KJ85.832.KQ3", [["Pass", -5, -4]])).toBe("best");
   });
 });
 
