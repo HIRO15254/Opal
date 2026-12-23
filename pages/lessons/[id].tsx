@@ -2,7 +2,7 @@ import { Anchor, Button, Group, List, Stack, Table, Text, ThemeIcon } from "@man
 import { IconAlertTriangle, IconChevronRight } from "@tabler/icons-react";
 import { Link } from "@void/react";
 import { routeUrl } from "void/routes";
-import { CallText } from "../../src/components/cards";
+import { Arrow, CallText } from "../../src/components/cards";
 import { StartDrill } from "../../src/components/drill/StartDrill";
 import { Exercises } from "../../src/components/lessons/Exercises";
 import { Prose } from "../../src/components/Prose";
@@ -21,7 +21,17 @@ function Glance({ lesson: l }: { lesson: Lesson }) {
     <Table style={PHRASES}>
       <Table.Thead>
         <Table.Tr>
-          <Table.Th pl={0}>{l.kind === "bid" ? "コール" : "持ち札 → リード"}</Table.Th>
+          <Table.Th pl={0}>
+            {l.kind === "bid" ? (
+              "コール"
+            ) : (
+              <>
+                持ち札
+                <Arrow label="と" />
+                リード
+              </>
+            )}
+          </Table.Th>
           <Table.Th pr={0}>{l.kind === "bid" ? "意味" : "約束"}</Table.Th>
         </Table.Tr>
       </Table.Thead>
@@ -46,8 +56,8 @@ function Glance({ lesson: l }: { lesson: Lesson }) {
                 <Table.Td pl={0} w="38%" style={{ whiteSpace: "nowrap" }}>
                   <Text span fw={500} style={{ letterSpacing: "0.04em" }}>
                     {r.held}
-                  </Text>{" "}
-                  →{" "}
+                  </Text>
+                  <Arrow label="リードは" />
                   <Text span fw={700}>
                     {r.lead}
                   </Text>

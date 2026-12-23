@@ -33,7 +33,7 @@ import {
 import type { DecisionKey, Review } from "../../lib/review/prompt";
 import { costOfCard, percent, SEVERITY_LABEL } from "../../lib/review/words";
 import type { Unit } from "../../lib/score";
-import { CallText, CardText, ContractText, PlayedText, SuitIcon } from "../cards";
+import { Arrow, CallText, CardText, ContractText, PlayedText, SuitIcon } from "../cards";
 import { GradeBadge, GradeMark } from "../grade";
 import { Flow, levelsOf } from "./Flow";
 import { Folds } from "./Folds";
@@ -73,9 +73,7 @@ function Turning({ review, onGo }: { review: Review; onGo: (key: DecisionKey) =>
           label={
             <Text span fw={600}>
               {x.chosen}
-              <Text span c="dimmed" mx={6}>
-                →
-              </Text>
+              <Arrow />
               {x.better}
             </Text>
           }

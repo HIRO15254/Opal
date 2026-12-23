@@ -1,4 +1,5 @@
 // Suits, cards, calls and contracts as text.
+import { IconArrowRight } from "@tabler/icons-react";
 import type { Strain, Suit } from "../lib/bridge";
 import { isSuit, parseContract, resultText, SUITS } from "../lib/bridge";
 import { suitOf } from "../lib/replay";
@@ -42,6 +43,11 @@ export function CardText({ card }: { card: string }) {
     </span>
   );
 }
+
+/** From what was chosen to what is recommended, at the size of the text around it. */
+export const Arrow = ({ label = "推奨は" }: { label?: string }) => (
+  <IconArrowRight className={classes.arrow} stroke={2.2} role="img" aria-label={label} />
+);
 
 export function CardList({ cards }: { cards: Array<string> }) {
   return (

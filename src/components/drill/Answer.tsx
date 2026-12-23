@@ -4,7 +4,7 @@ import type { BidQuestion, LeadQuestion } from "../../lib/drill/question";
 import { DOUBTFUL_GRADES } from "../../lib/review/grade";
 import { lossFigure, lossText, percent, UNIT_NOTE } from "../../lib/review/words";
 import type { Scored } from "../../lib/score";
-import { CallText, CardList, CardText, ContractText } from "../cards";
+import { Arrow, CallText, CardList, CardText, ContractText } from "../cards";
 import { gradeColor, GradeBadge, GradeMark } from "../grade";
 import { Prose } from "../Prose";
 import { Options } from "../replay/Options";
@@ -36,9 +36,7 @@ export function BidAnswer({ question: q, choice }: { question: BidQuestion; choi
           <CallText text={choice} />
           {doubtful && choice !== q.want && (
             <>
-              <Text span c="dimmed" mx={8}>
-                →
-              </Text>
+              <Arrow />
               <CallText text={q.want} />
             </>
           )}
@@ -132,9 +130,7 @@ export function LeadAnswer({ question: q, choice }: { question: LeadQuestion; ch
           <CardText card={choice} />
           {doubtful && (
             <>
-              <Text span c="dimmed" mx={8}>
-                →
-              </Text>
+              <Arrow />
               <CardList cards={q.indicated} />
             </>
           )}

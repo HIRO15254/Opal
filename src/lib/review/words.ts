@@ -15,17 +15,6 @@ export const GRADE_LABEL: Record<Grade, string> = {
   blunder: "大ミス",
 };
 
-/** The annotation marks of bridge and chess columns. */
-export const GRADE_MARK: Record<Grade, string> = {
-  good: "!",
-  best: "★",
-  fine: "✓",
-  close: "≈",
-  questionable: "?!",
-  mistake: "?",
-  blunder: "??",
-};
-
 export const SEVERITY_LABEL: Record<Severity, string> = {
   none: "なし",
   small: "小",

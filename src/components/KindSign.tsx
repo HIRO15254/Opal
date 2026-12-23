@@ -5,6 +5,7 @@ import { useId } from "react";
 import { familyText } from "../lib/format";
 import classes from "./Fact.module.css";
 import { Sign } from "./Fact";
+import { Glyphs } from "./Glyphs";
 
 const B_PATH =
   "M40 30H205C232 30 248 48 248 76C248 96 240 110 228 120C246 130 256 146 256 168C256 200 236 220 206 220H40L118 125ZM130 72H200C209 72 212 79 212 88C212 98 208 104 198 104H158ZM156 140H206C215 140 219 148 219 160C219 174 214 182 204 182H125Z";
@@ -48,18 +49,15 @@ export function BpMark({ coefficient, width }: { coefficient: string | null; wid
       <path fill={colours ? `url(#${id})` : undefined} fillRule="evenodd" d={B_PATH} />
       <path fillRule="evenodd" d={P_PATH} />
       {colours && (
-        <text
-          x="446"
-          y={masters ? 322 : 328}
-          textAnchor="end"
-          fontFamily="Inter, Arial, sans-serif"
-          fontStyle="italic"
-          fontWeight={800}
-          fontSize={masters ? 100 : 120}
-          {...(masters ? { textLength: 416, lengthAdjust: "spacingAndGlyphs" } : {})}
-        >
-          {rank}
-        </text>
+        <Glyphs
+          text={rank}
+          x={430}
+          y={283}
+          height={masters ? 60 : 80}
+          weight={2.2}
+          slant={10}
+          end
+        />
       )}
     </svg>
   );
@@ -85,18 +83,13 @@ function LevelMedal({ level }: { level: string | null }) {
       <title>{label}</title>
       <path d="M7.5 20.5 5 30l4.6-2 3.2 3 1.2-7.2M20.5 20.5 23 30l-4.6-2-3.2 3-1.2-7.2" />
       <circle cx={14} cy={12.5} r={10.8} />
-      <text
+      <Glyphs
+        text={(level ?? "").toUpperCase().replace(/^S/, "")}
         x={14}
         y={12.5}
-        textAnchor="middle"
-        dominantBaseline="central"
-        fontSize={12}
-        fontWeight={700}
-        fill="currentColor"
-        stroke="none"
-      >
-        {(level ?? "").replace(/^S/i, "")}
-      </text>
+        height={8.6}
+        weight={1.8}
+      />
     </svg>
   );
 }

@@ -7,6 +7,13 @@
   flex-shrink: 0;
 }
 
+.arrow {
+  width: 1em;
+  height: 1em;
+  margin-inline: 0.35em;
+  vertical-align: -0.14em;
+  color: var(--mantine-color-dimmed);
+}
 .text {
   white-space: nowrap;
 }

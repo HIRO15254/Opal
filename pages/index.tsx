@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { routeUrl } from "void/routes";
 import { boardHref } from "../src/components/BoardStrip";
 import { ChecksLeft, useChecks } from "../src/components/Checks";
-import { CallText, CardText, PlayedText } from "../src/components/cards";
+import { Arrow, CallText, CardText, PlayedText } from "../src/components/cards";
 import { GradeBadge, GradeBar, GradeMark } from "../src/components/grade";
 import { Fact } from "../src/components/Fact";
 import { Prose } from "../src/components/Prose";
@@ -272,9 +272,7 @@ function DoubtRow({ doubt: d }: { doubt: Doubt }) {
             <Move of={d} value={d.chosen} />
             {d.indicated[0] && (
               <>
-                <Text span c="dimmed" mx={6}>
-                  →
-                </Text>
+                <Arrow />
                 <Move of={d} value={d.indicated[0]} />
               </>
             )}

@@ -51,7 +51,8 @@
 - 画面の考え方: 評価するのは結果ではなく、その時点で分かっていたことに基づく判断。**色は判断の評価とスート（4色デック: ♠黒・♥赤・♦青・♣緑）だけに使い、
   結果（MP%・IMP・フィールド）は無彩色で描く**（評価ごとのパレットと、
   印・バッジは `src/components/grade.tsx`）。濃さの番号は選ばず、Mantine の役割の変数だけを使う（塗りは `-filled` と `-contrast`、
-  淡い背景は `-light` と `-light-color`、スートや印は `-text`。明暗で自動的に切り替わる）。操作部品は Mantine の標準の見た目のまま使い、主色は `monochrome`（`src/theme.ts`）。
+  淡い背景は `-light` と `-light-color`、スートや印は `-text`。明暗で自動的に切り替わる）。
+  アイコンや印は文字で描かず、図形にする（フォントによって中央がずれる。Tabler か自前の SVG、印の中の数字は `Glyphs.tsx`）。操作部品は Mantine の標準の見た目のまま使い、主色は `monochrome`（`src/theme.ts`）。
   ページの枠は `src/components/ui.tsx` の `Page` と `Block`、補足は `Folds`（アコーディオン）に畳む。自前の CSS は
   カード・手順の列・ボードの帯など、Mantine に部品がないものだけに書く。
   コントラクトとビッドは必ず枠に入れて（`ContractText`・`CallText`）カードと区別する。レビューの文章は `src/lib/review/prompt.ts` の
