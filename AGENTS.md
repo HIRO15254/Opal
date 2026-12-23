@@ -53,14 +53,15 @@
   印・バッジは `src/components/grade.tsx`）。濃さの番号は選ばず、Mantine の役割の変数だけを使う（塗りは `-filled` で、上の印は常に白。`-contrast` は色によって黒と白に分かれるので使わない。
   淡い背景は `-light` と `-light-color`、スートや印は `-text`。明暗で自動的に切り替わる）。
   アイコンや印は文字で描かず（フォントによって中央がずれる）、Tabler（`@tabler/icons-react`）を使う。自前の図形は
-  Tabler にないもの（BP Circuit と Google のロゴ）だけ。操作部品は Mantine の標準の見た目のまま使い、主色は `monochrome`（`src/theme.ts`）。
+  Tabler にないもの（BP Circuit と Google のロゴ、Series のメダル）だけ。操作部品は Mantine の標準の見た目のまま使い、主色は `monochrome`（`src/theme.ts`）。
   ページの枠は `src/components/ui.tsx` の `Page` と `Block`、補足は `Folds`（アコーディオン）に畳む。自前の CSS は
   カード・手順の列・ボードの帯など、Mantine に部品がないものだけに書く。
   コントラクトとビッドは必ず枠に入れて（`ContractText`・`CallText`）カードと区別する。レビューの文章は `src/lib/review/prompt.ts` の
   WRITING と JAPANESE が形（前提・判断・問題点など）と書き方を決め、`Prose` が
   `SK` や `3NT` のような表記を同じ形で表示する（`src/lib/notation.ts`。スート名での表記や言い直しの括弧などの崩れも直して読む）。
   10のカードはどこでも T と書く。
-  色の例外は、一覧の立場の印（ディクレアラー・ディフェンス）と、BP Circuit のロゴで、Funbridge のランク色を使う（`src/components/KindSign.tsx`）。一覧（`Session.tsx`、`BoardList.tsx`）は
+  色の例外は、一覧の立場の印（ディクレアラー・ディフェンス）と、BP Circuit のロゴ・Series のメダルで、Funbridge の色を使う（`src/components/KindSign.tsx`、
+  `SeriesMedal.tsx`。級は Funbridge の符号のままで、`TOP`＝Elite・`S01`〜`S11`・`SNC`＝NEW）。一覧（`Session.tsx`、`BoardList.tsx`）は
   言葉の代わりに Tabler のアイコン（`Fact.tsx`。意味を `label` で付ける）で詰めて並べる。
   一覧の1項目は1つの大会。予選と本戦のように部分ごとに別トーナメントで届くもの（BIC。同じ `parentSourceId`。
   `stage` が `QUALIFIER`＝予選 / `FINAL`＝本戦で、1つのステージに複数の大会があることもある）は
