@@ -9,7 +9,12 @@ import classes from "./layout.module.css";
 
 const NAV = [
   { href: "/", under: [], label: "見直す", Icon: IconPlayCard },
-  { href: "/drills", under: ["/drills", "/lessons"], label: "練習", Icon: IconTargetArrow },
+  {
+    href: "/drills",
+    under: ["/drills", "/lessons", "/answers"],
+    label: "練習",
+    Icon: IconTargetArrow,
+  },
   {
     href: "/tournaments",
     under: ["/tournaments", "/boards", "/import", "/tags"],
@@ -22,8 +27,8 @@ const NAV = [
 export default function RootLayout({ children }: { children: ReactNode }) {
   const { auth } = useShared();
   const path = useRouter().path;
-  // A board and a drill bring their own bars to a narrow screen, with the way back in them.
-  const tabs = Boolean(auth.user) && !/^\/(boards|drills)\/./.test(path);
+  // A board, a drill and an answer bring their own bars to a narrow screen, with the way back in them.
+  const tabs = Boolean(auth.user) && !/^\/(boards|drills|answers)\/./.test(path);
   const nav = NAV.map((n) => ({
     ...n,
     on: path === n.href || n.under.some((u) => path.startsWith(u)),

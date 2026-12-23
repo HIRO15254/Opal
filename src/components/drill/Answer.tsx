@@ -1,6 +1,10 @@
 // What is said of an answer: its grade, what it gives up, why, and how the others do.
-import { Box, Group, Loader, Stack, Table, Text } from "@mantine/core";
-import type { BidQuestion, LeadQuestion } from "../../lib/drill/question";
+import { Box, Button, Group, Loader, Stack, Table, Text } from "@mantine/core";
+import { Link } from "@void/react";
+import { routeUrl } from "void/routes";
+import type { BidQuestion, LeadQuestion, Question } from "../../lib/drill/question";
+import type { Spec } from "../../lib/drill/spec";
+import { lessonFor } from "../../lib/lessons/lessons";
 import { DOUBTFUL_GRADES } from "../../lib/review/grade";
 import { lossFigure, lossText, percent, UNIT_NOTE } from "../../lib/review/words";
 import type { Scored } from "../../lib/score";
@@ -22,7 +26,7 @@ const Loss = ({ loss, sure, unit }: { loss: number; sure: number; unit: Scored }
     </Text>
   ) : null;
 
-export function BidAnswer({ question: q, choice }: { question: BidQuestion; choice: string }) {
+function BidAnswer({ question: q, choice }: { question: BidQuestion; choice: string }) {
   // Undefined while a call nobody thought of is still being compared.
   const mine = q.options.find((o) => o.call === choice);
   const best = q.options.find((o) => o.call === q.want);
@@ -109,7 +113,7 @@ export function BidAnswer({ question: q, choice }: { question: BidQuestion; choi
   );
 }
 
-export function LeadAnswer({ question: q, choice }: { question: LeadQuestion; choice: string }) {
+function LeadAnswer({ question: q, choice }: { question: LeadQuestion; choice: string }) {
   const mine = q.options.find((o) => o.card === choice);
   const odds = q.odds.options.find((o) => o.card === choice);
   if (!mine || !odds) {
@@ -150,5 +154,53 @@ export function LeadAnswer({ question: q, choice }: { question: LeadQuestion; ch
         {UNIT_NOTE[q.unit]}
       </Text>
     </Stack>
+  );
+}
+
+/** All of it, with the ways on to the other hands and the lesson. */
+export function Answered({
+  question: q,
+  choice,
+  spec,
+  open,
+  onOpen,
+}: {
+  question: Question;
+  choice: string;
+  /** The drill it was asked in. */
+  spec: Spec;
+  /** Whether the other hands are shown. */
+  open: boolean;
+  onOpen: (open: boolean) => void;
+}) {
+  const lesson = lessonFor(spec);
+  return (
+    <>
+      {q.kind === "bid" ? (
+        <BidAnswer question={q} choice={choice} />
+      ) : (
+        <LeadAnswer question={q} choice={choice} />
+      )}
+      <Group gap="xs" mt="sm" ml={-8}>
+        <Button
+          variant="subtle"
+          size="compact-sm"
+          aria-expanded={open}
+          onClick={() => onOpen(!open)}
+        >
+          {open ? "ほかの手を隠す" : "全員の手を見る"}
+        </Button>
+        {lesson && (
+          <Button
+            component={Link}
+            href={routeUrl("/lessons/[id]", { params: { id: lesson.id } })}
+            variant="subtle"
+            size="compact-sm"
+          >
+            教材を読む
+          </Button>
+        )}
+      </Group>
+    </>
   );
 }

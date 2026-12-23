@@ -51,8 +51,8 @@
 .others {
   display: grid;
   grid-template:
-    ". n ." auto
-    "w . e" auto / 1fr auto 1fr;
+    "n n" auto
+    "w e" auto / 1fr 1fr;
   gap: 4px 12px;
   width: 100%;
 }

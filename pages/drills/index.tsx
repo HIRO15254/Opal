@@ -45,7 +45,22 @@ export default function DrillsPage({ drills }: Props) {
         </Grid.Col>
         {drills.length > 0 && (
           <Grid.Col span={{ base: 12, md: 5 }}>
-            <Block title="これまでの練習">
+            <Block
+              title="これまでの練習"
+              right={
+                drills.some((d) => d.answers > 0) && (
+                  <Button
+                    component={Link}
+                    href="/answers"
+                    variant="subtle"
+                    size="compact-sm"
+                    mr={-8}
+                  >
+                    記録を見る
+                  </Button>
+                )
+              }
+            >
               <Stack gap={2}>
                 {drills.map((d) => (
                   <Group key={d.id} gap={4} wrap="nowrap">

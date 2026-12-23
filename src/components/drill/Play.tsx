@@ -6,23 +6,20 @@ import { IconX } from "@tabler/icons-react";
 import { Link } from "@void/react";
 import { useEffect, useRef, useState } from "react";
 import { fetch } from "void/client";
-import { routeUrl } from "void/routes";
-import { isLegalCall, nextSeat, parseDeal, SUITS } from "../../lib/bridge";
+import { isLegalCall, nextSeat } from "../../lib/bridge";
 import type { Ending, Question } from "../../lib/drill/question";
 import { answerOf } from "../../lib/drill/question";
 import type { Spec } from "../../lib/drill/spec";
-import { HERO, nameOf, VULNERABLE, VULNERABLE_LABEL } from "../../lib/drill/spec";
+import { HERO, nameOf } from "../../lib/drill/spec";
 import { errorText } from "../../lib/fetch-error";
-import { lessonFor } from "../../lib/lessons/lessons";
 import type { Grade } from "../../lib/review/grade";
 import { ActionButton } from "../ActionButton";
 import { CardText, PlayedText } from "../cards";
 import { GradeMark } from "../grade";
-import { Fan } from "../replay/CardTable";
-import { BidAnswer, LeadAnswer } from "./Answer";
+import { Answered } from "./Answer";
 import { BiddingBox } from "./BiddingBox";
 import classes from "./Drill.module.css";
-import { AuctionSoFar, OtherHands, SeatName } from "./Spot";
+import { Spot } from "./Spot";
 
 export interface Item {
   id: number;
@@ -74,7 +71,6 @@ export function Play({ id, spec, ready }: { id: number; spec: Spec; ready: Array
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const ahead = useRef<Promise<Followed> | null>(null);
   const params = { id: String(id) };
-  const lesson = lessonFor(spec);
 
   /** Fills up the questions at hand; again in a while when there are not enough yet. */
   const load = async (looks = LOOKS) => {
@@ -116,7 +112,6 @@ export function Play({ id, spec, ready }: { id: number; spec: Spec; ready: Array
 
   const at = items.at(0);
   const q = at?.question;
-  const hands = q && parseDeal(q.deal);
   const said = q?.calls.map((text, i) => ({ seat: nextSeat(q.dealer, i), text })) ?? [];
 
   const show = (rest: Array<Item>) => {
@@ -207,7 +202,7 @@ export function Play({ id, spec, ready }: { id: number; spec: Spec; ready: Array
         </span>
       </div>
 
-      {!q || !hands ? (
+      {!q ? (
         error ? null : (
           <Group justify="center" py={80} gap="sm" role="status">
             <Loader size="sm" aria-hidden />
@@ -216,43 +211,14 @@ export function Play({ id, spec, ready }: { id: number; spec: Spec; ready: Array
         )
       ) : (
         <>
-          <div className={classes.spot}>
-            <Text fz="sm" c="dimmed">
-              {q.unit === "mp" ? "MP" : "IMP"}・
-              {VULNERABLE_LABEL[VULNERABLE.find((v) => v === q.vulnerable) ?? "any"]}
-              {q.kind === "lead" && (
-                <>
-                  ・
-                  <PlayedText contract={q.contract} declarer={q.declarer} />
-                </>
-              )}
-            </Text>
-            <AuctionSoFar
-              dealer={q.dealer}
-              calls={ending?.calls ?? q.calls}
-              asking={q.kind === "bid" && !ending}
-              chosen={q.kind === "bid" && !ending ? (answer?.choice ?? null) : null}
-            />
-            {open && <OtherHands hands={hands} />}
-            <div className={classes.hand}>
-              <Fan
-                hand={hands[HERO]}
-                legal={
-                  q.kind === "lead"
-                    ? SUITS.flatMap((u) => hands[HERO][u].split("").map((r) => u + r))
-                    : null
-                }
-                chosen={q.kind === "lead" ? (answer?.choice ?? picked) : null}
-                marks={
-                  q.kind === "lead" && answer
-                    ? new Map(q.options.map((o) => [o.card, o.grade]))
-                    : null
-                }
-                onPick={q.kind === "lead" && !answer ? setPicked : null}
-              />
-            </div>
-            <SeatName seat={HERO} hand={hands[HERO]} />
-          </div>
+          <Spot
+            question={q}
+            choice={answer?.choice ?? null}
+            picked={picked}
+            onPick={setPicked}
+            open={open}
+            auction={ending?.calls}
+          />
 
           {!answer && q.kind === "bid" && (
             <BiddingBox
@@ -269,32 +235,14 @@ export function Play({ id, spec, ready }: { id: number; spec: Spec; ready: Array
             <Paper>
               {ending ? (
                 <End ending={ending} />
-              ) : q.kind === "bid" ? (
-                <BidAnswer question={q} choice={answer.choice} />
               ) : (
-                <LeadAnswer question={q} choice={answer.choice} />
-              )}
-              {!ending && (
-                <Group gap="xs" mt="sm" ml={-8}>
-                  <Button
-                    variant="subtle"
-                    size="compact-sm"
-                    aria-expanded={open}
-                    onClick={() => setOpen(!open)}
-                  >
-                    {open ? "ほかの手を隠す" : "全員の手を見る"}
-                  </Button>
-                  {lesson && (
-                    <Button
-                      component={Link}
-                      href={routeUrl("/lessons/[id]", { params: { id: lesson.id } })}
-                      variant="subtle"
-                      size="compact-sm"
-                    >
-                      教材を読む
-                    </Button>
-                  )}
-                </Group>
+                <Answered
+                  question={q}
+                  choice={answer.choice}
+                  spec={spec}
+                  open={open}
+                  onOpen={setOpen}
+                />
               )}
             </Paper>
           )}
