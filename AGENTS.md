@@ -50,7 +50,7 @@
 - `pages/`: 画面。`*.tsx` がコンポーネント、同名の `*.server.ts` が loader / action / head
 - 画面の考え方: 評価するのは結果ではなく、その時点で分かっていたことに基づく判断。**色は判断の評価とスート（4色デック: ♠黒・♥赤・♦青・♣緑）だけに使い、
   結果（MP%・IMP・フィールド）は無彩色で描く**（評価ごとのパレットと、
-  印・バッジは `src/components/grade.tsx`）。濃さの番号は選ばず、Mantine の役割の変数だけを使う（塗りは `-filled` と `-contrast`、
+  印・バッジは `src/components/grade.tsx`）。濃さの番号は選ばず、Mantine の役割の変数だけを使う（塗りは `-filled` で、上の印は常に白。`-contrast` は色によって黒と白に分かれるので使わない。
   淡い背景は `-light` と `-light-color`、スートや印は `-text`。明暗で自動的に切り替わる）。
   アイコンや印は文字で描かず（フォントによって中央がずれる）、Tabler（`@tabler/icons-react`）を使う。自前の図形は
   Tabler にないもの（BP Circuit と Google のロゴ）だけ。操作部品は Mantine の標準の見た目のまま使い、主色は `monochrome`（`src/theme.ts`）。

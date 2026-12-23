@@ -28,10 +28,8 @@ const PALETTE: Record<Grade, string> = {
 };
 
 /** A grade's colour in one of Mantine's roles (styles.css). */
-export const gradeColor = (
-  grade: Grade,
-  role: "filled" | "contrast" | "light" | "light-color" = "filled",
-) => `var(--mantine-color-${PALETTE[grade]}-${role})`;
+export const gradeColor = (grade: Grade, role: "filled" | "light" | "light-color" = "filled") =>
+  `var(--mantine-color-${PALETTE[grade]}-${role})`;
 
 const vars = (v: Record<`--${string}`, string>): CSSProperties => v;
 
@@ -57,7 +55,7 @@ export function GradeMark({ grade, size = 20 }: { grade: Grade; size?: number })
       className={classes.mark}
       role="img"
       aria-label={GRADE_LABEL[grade]}
-      style={vars({ "--mark": gradeColor(grade), "--on": gradeColor(grade, "contrast") })}
+      style={vars({ "--mark": gradeColor(grade) })}
     >
       <title>{GRADE_LABEL[grade]}</title>
       <circle cx={12} cy={12} r={12} />

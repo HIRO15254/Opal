@@ -1,7 +1,7 @@
 .mark {
   vertical-align: middle;
   flex-shrink: 0;
-  color: var(--on);
+  color: var(--mantine-color-white);
 }
 .mark circle {
   fill: var(--mark);

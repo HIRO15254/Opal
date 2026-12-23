@@ -100,7 +100,6 @@ export function TagMark({
       style={vars({
         "--size": `${size}px`,
         "--tag": `var(--mantine-color-${tag.color}-filled)`,
-        "--on": `var(--mantine-color-${tag.color}-contrast)`,
       })}
     >
       <I size={size * 0.68} aria-hidden />
