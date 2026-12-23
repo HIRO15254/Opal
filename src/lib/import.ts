@@ -1,6 +1,6 @@
 // Server only: reads db/schema. Do not import from pages/*.tsx.
 import { boards, matches, tournaments } from "@schema";
-import { and, db, eq } from "void/db";
+import { and, count, db, eq, isNull } from "void/db";
 import { z } from "zod";
 import { enqueueTournament } from "./review/backlog";
 
@@ -164,14 +164,32 @@ export interface KnownTournament {
   completed: boolean;
 }
 
+/**
+ * Up to version 3.3.0 the exporter left the play and the result out of knockout boards. Those
+ * tournaments count as not completed, so that it sends them once more.
+ */
 export async function listSourceIds(userId: string): Promise<Array<KnownTournament>> {
-  return db
+  const rows = await db
     .select({
       family: tournaments.family,
       sourceId: tournaments.sourceId,
       parentSourceId: tournaments.parentSourceId,
       completed: tournaments.completed,
+      halfBoards: count(boards.id),
     })
     .from(tournaments)
-    .where(and(eq(tournaments.userId, userId), eq(tournaments.source, "funbridge")));
+    .leftJoin(
+      boards,
+      and(
+        eq(boards.tournamentId, tournaments.id),
+        eq(boards.status, "PLAYED"),
+        isNull(boards.tricks),
+      ),
+    )
+    .where(and(eq(tournaments.userId, userId), eq(tournaments.source, "funbridge")))
+    .groupBy(tournaments.id);
+  return rows.map(({ halfBoards, ...t }) => ({
+    ...t,
+    completed: t.completed && halfBoards === 0,
+  }));
 }
