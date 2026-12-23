@@ -65,7 +65,12 @@ export default function TagPage({ tag, tagging, tournaments, groups }: Props) {
                 return (
                   <div key={t.id}>
                     <Group gap="sm" wrap="nowrap">
-                      <KindSign family={t.family} kind={t.kind} coefficient={t.coefficient} />
+                      <KindSign
+                        family={t.family}
+                        kind={t.kind}
+                        coefficient={t.coefficient}
+                        level={t.level}
+                      />
                       <Anchor
                         component={Link}
                         href={routeUrl("/tournaments/[id]", { params: { id: String(t.id) } })}

@@ -77,7 +77,7 @@ function Session({
     >
       <span className={classes.kind}>
         {part === null ? (
-          <KindSign family={t.family} kind={t.kind} coefficient={t.coefficient} />
+          <KindSign family={t.family} kind={t.kind} coefficient={t.coefficient} level={t.level} />
         ) : (
           <StageSign stage={t.stage} />
         )}
@@ -165,7 +165,12 @@ function Event({ parts }: { parts: EventOf<SessionRow> }) {
     <li className={classes.event}>
       <div className={classes.head}>
         <span className={classes.kind}>
-          <KindSign family={first.family} kind={first.kind} coefficient={first.coefficient} />
+          <KindSign
+            family={first.family}
+            kind={first.kind}
+            coefficient={first.coefficient}
+            level={first.level}
+          />
         </span>
         <span className={classes.title}>{tournamentName(first)}</span>
         <span className={classes.span}>

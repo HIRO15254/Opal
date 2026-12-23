@@ -1,6 +1,23 @@
 // What kind of tournament it is, in Funbridge's own marks: Daily a calendar, a knockout a
-// bracket, a Series a medal, and the BP Circuit its logo with the rank below it.
-import { IconAward, IconCalendar, IconCards, IconTournament } from "@tabler/icons-react";
+// bracket, a Series a medal with its level, and the BP Circuit its logo with the rank below it.
+import type { Icon } from "@tabler/icons-react";
+import {
+  IconAward,
+  IconCalendar,
+  IconCards,
+  IconNumber10Small,
+  IconNumber11Small,
+  IconNumber1Small,
+  IconNumber2Small,
+  IconNumber3Small,
+  IconNumber4Small,
+  IconNumber5Small,
+  IconNumber6Small,
+  IconNumber7Small,
+  IconNumber8Small,
+  IconNumber9Small,
+  IconTournament,
+} from "@tabler/icons-react";
 import { useId } from "react";
 import { familyText } from "../lib/format";
 import classes from "./Fact.module.css";
@@ -98,26 +115,67 @@ export function BpMark({ coefficient, width }: { coefficient: string | null; wid
   );
 }
 
-const ICON = new Map([
-  ["SERIES", IconAward],
-  ["DAILY", IconCalendar],
+/** The number of each level of a Series, and where across its box of 24 the middle of it is. */
+const LEVELS = new Map<string, [icon: Icon, middle: number]>([
+  ["S1", [IconNumber1Small, 11.5]],
+  ["S2", [IconNumber2Small, 12]],
+  ["S3", [IconNumber3Small, 12]],
+  ["S4", [IconNumber4Small, 12]],
+  ["S5", [IconNumber5Small, 12]],
+  ["S6", [IconNumber6Small, 12]],
+  ["S7", [IconNumber7Small, 12]],
+  ["S8", [IconNumber8Small, 12]],
+  ["S9", [IconNumber9Small, 12]],
+  ["S10", [IconNumber10Small, 13]],
+  ["S11", [IconNumber11Small, 11.5]],
 ]);
+const NUMBER = 16;
+
+/** The medal of a Series with its level ("S11") on it; SNC has no number. */
+function LevelMedal({ level }: { level: string | null }) {
+  const label = `Series ${level ?? ""}`.trim();
+  const number = LEVELS.get((level ?? "").toUpperCase());
+  const [Level, middle] = number ?? [];
+  return (
+    <svg
+      role="img"
+      aria-label={label}
+      viewBox="2.4 2 19.2 20"
+      width={30}
+      height={31}
+      className={classes.mark}
+    >
+      <title>{label}</title>
+      <IconAward stroke={1.1} />
+      {Level && middle && (
+        // The disc of the medal is around (12, 9).
+        <Level x={12 - (middle * NUMBER) / 24} y={9 - NUMBER / 2} size={NUMBER} stroke={1.9} />
+      )}
+    </svg>
+  );
+}
 
 export function KindSign({
   family,
   kind,
   coefficient,
+  level,
 }: {
   family: string;
   kind: string | null;
   coefficient: string | null;
+  /** Of a Series. */
+  level: string | null;
 }) {
   if (family === "BP_CIRCUIT") {
     return <BpMark coefficient={coefficient} width={30} />;
   }
+  if (family === "SERIES") {
+    return <LevelMedal level={level} />;
+  }
   return (
     <Sign
-      icon={kind === "KNOCKOUT" ? IconTournament : (ICON.get(family) ?? IconCards)}
+      icon={kind === "KNOCKOUT" ? IconTournament : family === "DAILY" ? IconCalendar : IconCards}
       label={familyText(family, kind)}
       size={20}
     />
