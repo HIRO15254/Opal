@@ -756,21 +756,23 @@ describe("buildFacts", () => {
     );
   });
 
-  it("restates what was known at the decision, without holdings the play has ruled out", () => {
+  it("names what was known at the decision, and writes a claim out again when the play narrows it", () => {
     const at = facts.sheet.slice(facts.sheet.indexOf("#9 DECIDE"), facts.sheet.indexOf("#10 "));
     expect(at).toContain("the user S S:AT2 H:95 D:J7 C:KQ32 | dummy W S:QJ9 H:KT72 D:K C:984");
-    expect(at).toContain("N and E started with 17 HCP");
-    expect(at).toContain(
-      "Known: I3 [agreed] E: HCP 12〜14、バランス型、♠\uFE0E3枚以下、♥\uFE0E3枚以下",
-    );
+    expect(facts.sheet).toContain("N and E started with 17 HCP");
+    // The auction has written East's opening out; here it is only named.
+    expect(facts.sheet.split("I3 [agreed] E: HCP 12〜14")).toHaveLength(2);
+    expect(at).toMatch(/Known: N .*I5.* \| E .*I3/);
     // East has followed with the D3 since, so North's Q53 and Q9653 are gone.
-    expect(at).toContain("Known: I5 [inferred] N: ♦\uFE0Eの持ち札は Q5 / Q965 (");
+    expect(facts.sheet.slice(0, facts.sheet.indexOf("#10 "))).toContain(
+      "I5 [inferred] N: ♦\uFE0Eの持ち札は Q5 / Q965 (",
+    );
     expect(at).toContain("played CK (1st of KQ32). COMPUTED: ");
   });
 
   it("states each card's loss in IMPs and where a losing card loses", () => {
     const at = facts.sheet.slice(facts.sheet.indexOf("#17 DECIDE"), facts.sheet.indexOf("#18 "));
-    expect(at).toContain("IMPs it gives up on average against the best card");
+    expect(facts.sheet).toContain("IMPs it gives up on average against the best card");
     expect(at).toMatch(
       /COMPUTED: questionable; against the best card D[J7] it gives up \d+\.\d\d IMPs/,
     );
@@ -911,6 +913,41 @@ describe("parseReview", () => {
     expect(of(17)).toMatchObject({ ok: false, issues: [expect.stringContaining("conflict")] });
     const sound = facts.cards.find((c) => c.judged?.verdict === "fine");
     expect(of(sound?.n ?? 0).ok).toBe(true);
+  });
+
+  it("takes what is left out as empty", () => {
+    const brief = { reasoning: { follows: "f" } };
+    const { stake: _s, because: _b, ...pass } = bidding[1];
+    const r = parseReview(
+      answer({
+        bidding: [bidding[0], { ...pass, ...brief }],
+        play: play.map((p) =>
+          facts.cards[p.card - 1].judged?.verdict === "fine" ? { card: p.card, ...brief } : p,
+        ),
+      }),
+      facts,
+      SAYC.rules,
+    );
+    expect(r.ok && r.review.bidding[1]).toMatchObject({
+      stake: { level: "none", text: "" },
+      because: [],
+      reasoning: { known: "", follows: "f", conflict: "" },
+    });
+  });
+
+  it("needs nothing written about a choice between equal cards, but keeps it in the review", () => {
+    const at = info.views.findIndex((v) => v.n === 21);
+    const level = odds.map((o, i) =>
+      i === at
+        ? { ...o, options: o.options.map((x) => ({ ...o.options[0], card: x.card, loss: 0 })) }
+        : o,
+    );
+    const views = info.views.map((v, i) => (i === at ? { ...v, agreements: [] } : v));
+    const same = buildFacts({ info: { ...info, views }, scoring: "IMP", odds: level, sims: [] });
+    expect(same.sheet).not.toContain("#21 DECIDE");
+    const r = parseReview(answer({ play: play.slice(0, -1) }), same, SAYC.rules);
+    expect(r.ok && r.review.play.map((p) => p.card)).toEqual([1, 7, 9, 14, 17, 21]);
+    expect(r.ok && r.review.play[5].verdict).toBe("fine");
   });
 
   it("accepts a learned entry's id once it is passed in", () => {

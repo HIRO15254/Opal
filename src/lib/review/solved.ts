@@ -13,7 +13,7 @@ import { buildInfo, listCalls } from "./info";
 import type { Odds, Pause } from "./odds";
 import { analyseOdds } from "./odds";
 import type { Review } from "./prompt";
-import { computedOf } from "./prompt";
+import { computedOf, SILENT } from "./prompt";
 import type { Sim } from "./sim";
 import { simulateCall } from "./sim";
 import { readCalls } from "./system";
@@ -276,8 +276,6 @@ export async function solveBoard(a: {
   }
   return solved;
 }
-
-const SILENT = { known: "", follows: "", conflict: "" };
 
 /** The review as computed: the verdicts with the numbers behind them. */
 export function autoReview(info: Info, scoring: string, solved: Solved): Review {

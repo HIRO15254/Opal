@@ -20,6 +20,9 @@ export interface Reasoning {
   conflict: string;
 }
 
+/** The reasoning of a decision nothing was written about. */
+export const SILENT: Reasoning = { known: "", follows: "", conflict: "" };
+
 /** A rule of reasoning to take along: the situation, and what to do in it. */
 export interface Lesson {
   when: string;
@@ -103,7 +106,7 @@ The question for a decision is never "did it work?". It is: given what the user 
 The sheet shows exactly what the user saw. The other hands and the result are deliberately left out. Do not guess them, and do not argue from how the play went afterwards.
 
 THE LEDGER
-Everything known is written on the sheet at the moment it became known, and restated at each DECIDE of the play:
+Everything known is written on the sheet at the moment it became known. Each DECIDE of the play lists by id the claims that hold at it; a claim reads as it was last written out above:
 - Seen: the hands on view, the cards played, who showed out, the counts and totals. Certain.
 - Claims with an id (I1, I2, ...): what a call or a lead shows about a hand. [agreed]: the system card says so; a robot may still deviate. [inferred]: it follows from a lead agreement or from judgement; weaker.
 - Odds: deals were drawn at random to fit the cards seen and the claims, each claim weighted by its certainty, and every legal card was played out on each deal. They say where the unseen honors and lengths probably are and what each card is expected to win. They assume perfect play by everyone afterwards, so they undervalue a card that makes an opponent guess.
@@ -139,13 +142,14 @@ Every text follows these forms, so that all reviews read alike and the app can d
 
 OUTPUT
 One JSON object and nothing else (no code fence):
-{"summary": {"bidding": string, "play": string}, "bidding": [{"call": <call number, an integer>, "reasoning": {"known": string, "follows": string, "conflict": string}, "because": [<claim id>], "indicated": [<call such as "1NT", "X", "Pass">], "verdict": <verdict>, "stake": {"level": "none" | "small" | "medium" | "large", "text": string}, "knowledge": [<id>]}], "play": [{"card": <card number: the integer after # of the DECIDE, such as 9, not the card played>, "reasoning": {"known": string, "follows": string, "conflict": string}, "because": [<claim id>], "knowledge": [<id>]}], "lessons": [{"when": string, "then": string}]}
+{"summary": {"bidding": string, "play": string}, "bidding": [{"call": <call number, an integer>, "reasoning": {"known": string, "follows": string, "conflict": string}, "because": [<claim id>], "indicated": [<call such as "1NT", "X", "Pass">], "verdict": <verdict>, "stake": {"level": "small" | "medium" | "large", "text": string}, "knowledge": [<id>]}], "play": [{"card": <card number: the integer after # of the DECIDE, such as 9, not the card played>, "reasoning": {"known": string, "follows": string, "conflict": string}, "because": [<claim id>], "knowledge": [<id>]}], "lessons": [{"when": string, "then": string}]}
+- Leave out every field that would be "" or [], and the stake of a call whose verdict is good or fine. No line breaks or indentation.
 - bidding: one item for every DECIDE in the auction. play: one item for every DECIDE in the play.
 - because: the ids of the claims the reasoning rests on; only claims listed at or above that decision; may be empty.
 - indicated (calls): at least one call. The verdict is good or fine exactly when the user's call is among them.
 - knowledge: ids of the rules of the SYSTEM CARD (S5-4, L1, D2, ...) and the entries under KNOWLEDGE that the reasoning rests on. For a call at least one: the system card rule the indicated call follows from, or the framework entry where the system card is silent. For a card it may be empty.
-- stake: level "none" and text "" exactly when the verdict is good or fine.
-- reasoning: "conflict" is "" when the verdict is good or fine, and says what is wrong when it is questionable or a mistake.
+- stake: always given, with its level and text, when the verdict is questionable or a mistake, and only then.
+- reasoning: "conflict" is left out when the verdict is good or fine, and says what is wrong when it is questionable or a mistake.
 
 KNOWLEDGE (framework)
 ${renderKnowledge(FRAMEWORK)}`;
@@ -183,8 +187,8 @@ export function buildReviewSystem(a: {
     `LANGUAGE\n${a.language}`,
   ];
   return [
-    { type: "text", text: SHARED, cache_control: { type: "ephemeral" } },
-    { type: "text", text: own.join("\n\n") },
+    { type: "text", text: SHARED },
+    { type: "text", text: own.join("\n\n"), cache_control: { type: "ephemeral" } },
   ];
 }
 
@@ -214,28 +218,34 @@ export function readAnswer<T>(
       };
 }
 
+// What is empty may be left out.
 const Item = {
   reasoning: z.object({
-    known: z.string(),
+    known: z.string().default(""),
     follows: z.string().min(1),
-    conflict: z.string(),
+    conflict: z.string().default(""),
   }),
-  because: z.array(z.string()),
-  knowledge: z.array(z.string()),
+  because: z.array(z.string()).default([]),
+  knowledge: z.array(z.string()).default([]),
 };
 const Output = z.object({
-  summary: z.object({ bidding: z.string(), play: z.string() }),
+  summary: z.object({ bidding: z.string().default(""), play: z.string().default("") }),
   bidding: z.array(
     z.object({
       call: z.number().int(),
       indicated: z.array(z.string()).min(1),
       verdict: z.enum(VERDICTS),
-      stake: z.object({ level: z.enum(SEVERITIES), text: z.string() }),
+      stake: z
+        .object({ level: z.enum(SEVERITIES), text: z.string().default("") })
+        .default({ level: "none", text: "" }),
       ...Item,
     }),
   ),
-  play: z.array(z.object({ card: z.number().int(), ...Item })),
-  lessons: z.array(z.object({ when: z.string().min(1), then: z.string().min(1) })).max(3),
+  play: z.array(z.object({ card: z.number().int(), ...Item })).default([]),
+  lessons: z
+    .array(z.object({ when: z.string().min(1), then: z.string().min(1) }))
+    .max(3)
+    .default([]),
 });
 
 /** What a review keeps of a card from the facts: the verdict, and how it turned out. */
@@ -315,7 +325,7 @@ export function parseReview(
     }
     if ((item.stake.level === "none") !== follows || (item.stake.text === "") !== follows) {
       issues.push(
-        `bidding: call ${item.call}: the stake must be level "none" with text "" exactly when the verdict is good or fine`,
+        `bidding: call ${item.call}: a stake with a level and a text must be given exactly when the verdict is questionable or a mistake`,
       );
     }
     if (!follows && item.reasoning.conflict === "") {
@@ -368,7 +378,24 @@ export function parseReview(
     play.push({ ...item, ...computedOf(card, card.judged) });
   }
   const reviewed = new Set(out.play.map((p) => p.card));
-  const missed = facts.cards.filter((c) => c.judged && !reviewed.has(c.n));
+  const missed: Array<BoardFacts["cards"][number]> = [];
+  for (const c of facts.cards) {
+    if (!c.judged || reviewed.has(c.n)) {
+      continue;
+    }
+    if (c.free) {
+      play.push({
+        card: c.n,
+        reasoning: SILENT,
+        because: [],
+        knowledge: [],
+        ...computedOf(c, c.judged),
+      });
+    } else {
+      missed.push(c);
+    }
+  }
+  play.sort((x, y) => x.card - y.card);
   if (missed.length > 0) {
     issues.push(`play: missing the decisions ${missed.map((c) => `#${c.n}`).join(", ")}`);
   }

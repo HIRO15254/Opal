@@ -67,9 +67,18 @@ export function costUsd(model: ModelId, u: TokenUsage): number {
   return tokens / 1e6;
 }
 
-/** What a review of one board takes, about, to say what one will cost. */
-const REVIEW_TOKENS: TokenUsage = { input: 16_000, cacheWrite: 0, cacheRead: 9000, output: 9000 };
-export const reviewUsd = (model: ModelId): number => costUsd(model, REVIEW_TOKENS);
+/** What a model writes for a review of one board, about, its thinking included. */
+const REVIEW_OUTPUT: Record<ModelId, number> = {
+  "claude-haiku-5-5": 35_000,
+  "claude-sonnet-5-5": 5000,
+  "claude-sonnet-5-6": 7000,
+  "claude-opus-5-5": 5500,
+  "claude-opus-5-6": 4000,
+  "claude-fable-5-2": 4500,
+};
+/** What a review of one board costs, about, with the instructions cached by the one before it. */
+export const reviewUsd = (model: ModelId): number =>
+  costUsd(model, { input: 8000, cacheWrite: 0, cacheRead: 12_000, output: REVIEW_OUTPUT[model] });
 
 export function usdText(v: number): string {
   return v < 0.01 ? `$${v.toFixed(4)}` : `$${v.toFixed(2)}`;

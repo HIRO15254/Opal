@@ -33,8 +33,11 @@ export interface BoardFacts {
   calls: Array<
     FactCall & { known: Array<string>; sim: Sim | null; rule: "kept" | "broken" | null }
   >;
-  /** `judged` is set for the user's decisions: the verdict the odds give. */
-  cards: Array<FactCard & { known: Array<string>; judged: Judged | null }>;
+  /**
+   * `judged` is set for the user's decisions: the verdict the odds give. `free`: a decision between
+   * cards worth the same, with nothing to signal, of which there is nothing to write.
+   */
+  cards: Array<FactCard & { known: Array<string>; judged: Judged | null; free: boolean }>;
   claims: Array<Claim>;
   /** Situations this board is in, for picking learned knowledge. */
   tags: Array<Tag>;
@@ -118,6 +121,8 @@ export function buildFacts(a: ReviewInput): BoardFacts {
     "",
     "AUCTION (in order; DECIDE = the user's turn, the call made follows ->; indented: what the call shows)",
   ];
+  // Each claim as it was last written out: it is written again only when the play has narrowed it.
+  const written = new Map<string, string>();
   const choices = info.calls.map((c) => {
     const choice = c.hero ? choiceAt(info, c.n) : null;
     const want = choice?.want ?? null;
@@ -138,6 +143,7 @@ export function buildFacts(a: ReviewInput): BoardFacts {
         const own = c.hero
           ? ` | the user's hand ${fits(mine, claim.shows) ? "fits" : "does NOT fit"}`
           : "";
+        written.set(claim.id, line(claim));
         lines.push(`    ${line(claim)}${own}`);
       }
     }
@@ -180,15 +186,40 @@ export function buildFacts(a: ReviewInput): BoardFacts {
   const judged = info.views.map((v, i) => judge(a.odds[i], info.cards[v.n - 1].card, v.agreements));
   const cards = info.cards.map((c) => {
     const i = info.views.findIndex((v) => v.n === c.n);
-    return { ...c, known: info.views[i]?.claims ?? [], judged: i >= 0 ? judged[i] : null };
+    const view = info.views.at(i);
+    return i < 0 || !view
+      ? { ...c, known: [], judged: null, free: false }
+      : {
+          ...c,
+          known: view.claims,
+          judged: judged[i],
+          free:
+            judged[i].verdict === "fine" &&
+            !view.attitude &&
+            view.agreements.length === 0 &&
+            a.odds[i].options.every(
+              (o, _, [first]) => o.loss === 0 && o.tricks === first.tricks && o.goal === first.goal,
+            ),
+        };
   });
   if (cards.length === 0) {
     lines.push("PLAY: not recorded.");
     return { calls, cards, claims: info.claims, tags, sheet: lines.join("\n") };
   }
 
-  lines.push("PLAY (in order; each DECIDE lists everything known at that moment)");
   const goal = declaring ? "makes" : "sets";
+  lines.push(
+    "PLAY (in order; at each DECIDE:",
+    "  Known: the claims about each hidden hand, by id; below it those that are new, or that the cards played have narrowed since they were last written out",
+    "  Odds: each hidden hand as dealt (HCP; the most likely length of each suit), who holds the unseen honors",
+    `  Cards: each legal card with the expected tricks for the user's side on the whole deal, how often it ${goal} the contract, and the ${LOSS_HEAD[judged[0]?.unit ?? "tricks"]}; cards joined by / are equal)`,
+  );
+  const hidden = info.views.at(-1)?.hidden ?? [];
+  if (hidden.length === 2) {
+    lines.push(
+      `  ${hidden.map((h) => h.seat).join(" and ")} started with ${info.unseenHcp} HCP between them.`,
+    );
+  }
   info.winners.forEach((winner, ti) => {
     const row = cards.filter((c) => c.trick === ti + 1);
     let plain: Array<string> = [];
@@ -202,6 +233,8 @@ export function buildFacts(a: ReviewInput): BoardFacts {
       const vi = info.views.findIndex((v) => v.n === c.n);
       if (vi < 0) {
         plain.push(`#${c.n} ${c.seat} ${c.card}${c.hero ? " (the only legal card)" : ""}`);
+      } else if (c.free) {
+        plain.push(`#${c.n} ${c.seat} ${c.card} (every legal card was worth the same)`);
       } else {
         flush();
         const v = info.views[vi];
@@ -215,28 +248,41 @@ export function buildFacts(a: ReviewInput): BoardFacts {
           `    Hands: ${v.visible.map((x) => `${x.seat === dummy ? "dummy" : declaring ? "declarer" : "the user"} ${x.seat} ${showHand(x.hand)}`).join(" | ")}${dummyDown ? "" : " | dummy not visible yet"}`,
           `    Played by the hidden hands: ${v.hidden.map((h) => `${h.seat}: ${h.played.join(" ") || "nothing"}${h.out.length > 0 ? ` (out of ${h.out.join(", ")})` : ""}`).join(" | ")}`,
           dummyDown
-            ? `    ${v.hidden.map((h) => h.seat).join(" and ")} started with ${info.unseenHcp} HCP between them. Tricks so far: declarer ${v.won.declarer}, defence ${v.won.defence}.`
+            ? `    Tricks so far: declarer ${v.won.declarer}, defence ${v.won.defence}.`
             : `    The other three hands hold ${40 - myHcp} HCP between them.`,
         );
-        for (const h of v.hidden) {
+        const news: Array<string> = [];
+        const known = v.hidden.flatMap((h) => {
           // A holding claimed for this hand can only use its own played cards and unseen ones.
           const gone = SUITS.flatMap((u) => ORDER.split("").map((r) => u + r)).filter(
             (card) => !v.unseen.includes(card) && !h.played.includes(card),
           );
-          for (const claim of info.claims) {
-            if (claim.seat === h.seat && v.claims.includes(claim.id)) {
-              lines.push(`    Known: ${line(claim, gone)}`);
+          const own = info.claims.filter((x) => x.seat === h.seat && v.claims.includes(x.id));
+          for (const claim of own) {
+            const text = line(claim, gone);
+            if (written.get(claim.id) !== text) {
+              written.set(claim.id, text);
+              news.push(`      ${text}`);
             }
           }
+          return own.length > 0 ? [`${h.seat} ${own.map((x) => x.id).join(" ")}`] : [];
+        });
+        // Cards worth the same share one entry.
+        const worth = new Map<string, Array<string>>();
+        for (const o of odds.options) {
+          const figures = `${o.tricks.toFixed(2)} ${percent(o.goal)} ${figure(o.loss, verdict.unit)}`;
+          worth.set(figures, [...(worth.get(figures) ?? []), o.card]);
         }
         lines.push(
+          `    Known: ${known.join(" | ") || "no claims"}`,
+          ...news,
           `    Odds over ${odds.deals} deals drawn to fit all of the above${odds.loose > 0 ? ` (${odds.loose} of them fit only the cards seen: the claims could not all hold)` : ""}:`,
           ...odds.seats.map(
             (s) =>
-              `      ${s.seat} as dealt: ${s.hcp[0]}-${s.hcp[1]} HCP; most often ${s.lengths.map((l) => `${l.length} ${l.suit} (${percent(l.chance)})`).join(", ")}`,
+              `      ${s.seat}: ${s.hcp[0]}-${s.hcp[1]} HCP; ${s.lengths.map((l) => `${l.length} ${l.suit} ${percent(l.chance)}`).join(", ")}`,
           ),
-          `      Unseen honors: ${odds.honors.map((h) => `${h.card} with ${h.seat} ${percent(h.chance)}`).join(", ") || "none"}`,
-          `      Each legal card (expected tricks for the user's side on the whole deal, how often it ${goal} the contract, ${LOSS_HEAD[verdict.unit]}): ${odds.options.map((o) => `${o.card} ${o.tricks.toFixed(2)} ${percent(o.goal)} ${figure(o.loss, verdict.unit)}`).join(" | ")}`,
+          `      Honors: ${odds.honors.map((h) => `${h.card} ${h.seat} ${percent(h.chance)}`).join(", ") || "none"}`,
+          `    Cards: ${[...worth].map(([figures, group]) => `${group.join("/")} ${figures}`).join(" | ")}`,
         );
         if (v.agreements.length > 0) {
           lines.push(
