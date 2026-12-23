@@ -57,7 +57,7 @@ export default function SessionPage({
         size="lg"
         title={
           <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-            <KindSign family={t.family} kind={t.kind} coefficient={t.coefficient} level={t.level} />
+            <KindSign family={t.family} kind={t.kind} coefficient={t.coefficient} />
             {tournamentName(t)}
           </span>
         }

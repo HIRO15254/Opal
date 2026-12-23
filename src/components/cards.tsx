@@ -1,16 +1,23 @@
 // Suits, cards, calls and contracts as text.
-import { IconArrowRight } from "@tabler/icons-react";
+import type { Icon } from "@tabler/icons-react";
+import {
+  IconArrowRight,
+  IconClubsFilled,
+  IconDiamondsFilled,
+  IconHeartFilled,
+  IconSpadeFilled,
+} from "@tabler/icons-react";
 import type { Strain, Suit } from "../lib/bridge";
 import { isSuit, parseContract, resultText, SUITS } from "../lib/bridge";
 import { suitOf } from "../lib/replay";
 import type { Hand } from "../lib/review/info";
 import classes from "./cards.module.css";
 
-const SHAPE: Record<Suit, string> = {
-  S: "M12 1.8C9.2 6.4 3 9.6 3 14.4a4.4 4.4 0 0 0 7.7 2.9c-.2 1.9-1 3.5-2.6 4.9h7.8c-1.6-1.4-2.4-3-2.6-4.9a4.4 4.4 0 0 0 7.7-2.9c0-4.8-6.2-8-9-12.6z",
-  H: "M12 21.6C6.2 17 2.4 13.4 2.4 8.8a5.1 5.1 0 0 1 9.6-2.5 5.1 5.1 0 0 1 9.6 2.5c0 4.6-3.8 8.2-9.6 12.8z",
-  D: "M12 1.6 20 12l-8 10.4L4 12z",
-  C: "M12 1.8a4.7 4.7 0 0 1 4.1 7 4.7 4.7 0 1 1-2.8 7.6c.2 2.3 1 4.3 2.6 5.8H8.1c1.6-1.5 2.4-3.5 2.6-5.8a4.7 4.7 0 1 1-2.8-7.6 4.7 4.7 0 0 1 4.1-7z",
+const SUIT_ICON: Record<Suit, Icon> = {
+  S: IconSpadeFilled,
+  H: IconHeartFilled,
+  D: IconDiamondsFilled,
+  C: IconClubsFilled,
 };
 export const SUIT_NAME: Record<Suit, string> = {
   S: "スペード",
@@ -21,16 +28,9 @@ export const SUIT_NAME: Record<Suit, string> = {
 
 /** A suit at the size of the text around it. */
 export function SuitIcon({ suit }: { suit: Suit }) {
+  const Shape = SUIT_ICON[suit];
   return (
-    <svg
-      viewBox="0 0 24 24"
-      className={classes.suit}
-      data-suit={suit}
-      role="img"
-      aria-label={SUIT_NAME[suit]}
-    >
-      <path d={SHAPE[suit]} />
-    </svg>
+    <Shape className={classes.suit} data-suit={suit} role="img" aria-label={SUIT_NAME[suit]} />
   );
 }
 

@@ -1,11 +1,10 @@
 // What kind of tournament it is, in Funbridge's own marks: Daily a calendar, a knockout a
-// bracket, and the BP Circuit its logo with the rank below it. A Series is a medal with its level.
-import { IconCalendar, IconCards, IconTournament } from "@tabler/icons-react";
+// bracket, a Series a medal, and the BP Circuit its logo with the rank below it.
+import { IconAward, IconCalendar, IconCards, IconTournament } from "@tabler/icons-react";
 import { useId } from "react";
 import { familyText } from "../lib/format";
 import classes from "./Fact.module.css";
 import { Sign } from "./Fact";
-import { Glyphs } from "./Glyphs";
 
 const B_PATH =
   "M40 30H205C232 30 248 48 248 76C248 96 240 110 228 120C246 130 256 146 256 168C256 200 236 220 206 220H40L118 125ZM130 72H200C209 72 212 79 212 88C212 98 208 104 198 104H158ZM156 140H206C215 140 219 148 219 160C219 174 214 182 204 182H125Z";
@@ -20,6 +19,52 @@ const RANKS = new Map([
   ["1000", ["#f7cf3a", "#c48d0a"]],
   ["MASTERS", ["#8f52ff", "#3a2ee0"]],
 ]);
+
+/** What the ranks are written with, as lines in a box 8.6 high and so wide. */
+const GLYPHS = new Map<string, [width: number, d: string]>([
+  ["0", [5, "M2.5 0A2.5 2.5 0 0 1 5 2.5V6.1A2.5 2.5 0 0 1 0 6.1V2.5A2.5 2.5 0 0 1 2.5 0Z"]],
+  ["1", [2.2, "M0 1.9 2.2 0V8.6"]],
+  ["2", [5, "M.1 2.4A2.45 2.45 0 1 1 4.4 4L0 8.6H5"]],
+  ["5", [5, "M4.6 0H.8L.4 3.7A2.75 2.75 0 1 1 0 7.2"]],
+  ["A", [6, "M0 8.6 3 0 6 8.6M1.1 5.6H4.9"]],
+  ["E", [4.4, "M4.4 0H0V8.6H4.4M0 4.2H3.8"]],
+  ["M", [6.4, "M0 8.6V0L3.2 5 6.4 0V8.6"]],
+  ["R", [5, "M0 8.6V0H2.6A2.4 2.4 0 0 1 2.6 4.8H0M2.7 4.8 5 8.6"]],
+  [
+    "S",
+    [
+      5,
+      "M4.7 1.5C4.2.5 3.4 0 2.5 0 1.1 0 .2.9.2 2.1c0 3 4.6 1.5 4.6 4.3 0 1.3-1 2.2-2.4 2.2C1.3 8.6.4 8 0 6.9",
+    ],
+  ],
+  ["T", [5.2, "M0 0H5.2M2.6 0V8.6"]],
+]);
+const LINE = 2.2;
+/** From the end of one glyph to the next, clear of their lines. */
+const STEP = LINE + 0.9;
+
+/** The rank below the logo, slanted, ending at (430, 283). */
+function Rank({ text, height }: { text: string; height: number }) {
+  const row = text.split("").flatMap((c) => {
+    const glyph = GLYPHS.get(c);
+    return glyph ? [glyph] : [];
+  });
+  const upTo = (n: number) => row.slice(0, n).reduce((sum, [width]) => sum + width + STEP, 0);
+  return (
+    <g
+      transform={`translate(430 283) skewX(-10) scale(${height / 8.6}) translate(${STEP - upTo(row.length)} -4.3)`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={LINE}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {row.map(([, d], i) => (
+        <path key={i} d={d} transform={`translate(${upTo(i)} 0)`} />
+      ))}
+    </g>
+  );
+}
 
 /** The BP Circuit's logo; with a known coefficient ("BP200"), in its colours and with its number. */
 export function BpMark({ coefficient, width }: { coefficient: string | null; width: number }) {
@@ -48,75 +93,32 @@ export function BpMark({ coefficient, width }: { coefficient: string | null; wid
       )}
       <path fill={colours ? `url(#${id})` : undefined} fillRule="evenodd" d={B_PATH} />
       <path fillRule="evenodd" d={P_PATH} />
-      {colours && (
-        <Glyphs
-          text={rank}
-          x={430}
-          y={283}
-          height={masters ? 60 : 80}
-          weight={2.2}
-          slant={10}
-          end
-        />
-      )}
+      {colours && <Rank text={rank} height={masters ? 60 : 80} />}
     </svg>
   );
 }
 
-/** A medal with the level of a Series ("S11") on it, drawn with Tabler's line. */
-function LevelMedal({ level }: { level: string | null }) {
-  const label = `Series ${level ?? ""}`.trim();
-  return (
-    <svg
-      role="img"
-      aria-label={label}
-      viewBox="0 0 28 32"
-      width={28}
-      height={32}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.7}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={classes.mark}
-    >
-      <title>{label}</title>
-      <path d="M7.5 20.5 5 30l4.6-2 3.2 3 1.2-7.2M20.5 20.5 23 30l-4.6-2-3.2 3-1.2-7.2" />
-      <circle cx={14} cy={12.5} r={10.8} />
-      <Glyphs
-        text={(level ?? "").toUpperCase().replace(/^S/, "")}
-        x={14}
-        y={12.5}
-        height={8.6}
-        weight={1.8}
-      />
-    </svg>
-  );
-}
+const ICON = new Map([
+  ["SERIES", IconAward],
+  ["DAILY", IconCalendar],
+]);
 
 export function KindSign({
   family,
   kind,
   coefficient,
-  level,
 }: {
   family: string;
   kind: string | null;
   coefficient: string | null;
-  /** Of a Series. */
-  level: string | null;
 }) {
-  const label = familyText(family, kind);
   if (family === "BP_CIRCUIT") {
     return <BpMark coefficient={coefficient} width={30} />;
   }
-  if (family === "SERIES") {
-    return <LevelMedal level={level} />;
-  }
   return (
     <Sign
-      icon={kind === "KNOCKOUT" ? IconTournament : family === "DAILY" ? IconCalendar : IconCards}
-      label={label}
+      icon={kind === "KNOCKOUT" ? IconTournament : (ICON.get(family) ?? IconCards)}
+      label={familyText(family, kind)}
       size={20}
     />
   );
