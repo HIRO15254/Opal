@@ -40,7 +40,7 @@ function Face({ card }: { card: string }) {
   );
 }
 
-function Fan({
+export function Fan({
   hand,
   legal,
   chosen,
@@ -72,6 +72,7 @@ function Fan({
                       type="button"
                       className={classes.card}
                       data-suit={suitOf(card)}
+                      data-played={card === chosen || undefined}
                       onClick={() => onPick(card)}
                     >
                       <Face card={card} />
@@ -101,7 +102,7 @@ function Fan({
   );
 }
 
-function Rows({ hand }: { hand: Hand }) {
+export function Rows({ hand }: { hand: Hand }) {
   return (
     <div className={classes.rows}>
       {SUITS.map((u) => (

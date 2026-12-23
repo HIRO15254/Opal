@@ -7,6 +7,9 @@ import type { SavedLab } from "../src/lib/review/lab";
 import type { Odds } from "../src/lib/review/odds";
 import type { DecisionKey, Review } from "../src/lib/review/prompt";
 import type { Solved } from "../src/lib/review/solved";
+import type { Question } from "../src/lib/drill/question";
+import type { Spec } from "../src/lib/drill/spec";
+import type { Grade } from "../src/lib/review/grade";
 import type { TagColor, TagIcon } from "../src/lib/tag-looks";
 
 // Tournament → match (knockout rounds; empty for other kinds) → board.
@@ -274,4 +277,73 @@ export const tagLinks = sqliteTable(
     boardNo: integer("board_no").notNull(),
   },
   (t) => [uniqueIndex("tag_links_target_idx").on(t.tagId, t.sourceId, t.boardNo)],
+);
+
+// The user's drills: what is dealt (src/lib/drill/spec.ts). The same one is kept once.
+export const drills = sqliteTable(
+  "drills",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    key: text("key").notNull(), // the spec in one form (canonical): the same key, the same questions
+    spec: text("spec", { mode: "json" }).$type<Spec>().notNull(),
+    usedAt: text("used_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (t) => [uniqueIndex("drills_user_key_idx").on(t.userId, t.key)],
+);
+
+// Questions made ahead (src/lib/drill/store.ts), for whoever drills the same thing.
+export const drillQuestions = sqliteTable(
+  "drill_questions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    key: text("key"), // null: the next decision of an auction the user went on with
+    engine: text("engine").notNull(), // the DRILL_ENGINE it was made with
+    question: text("question", { mode: "json" }).$type<Question>().notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (t) => [index("drill_questions_key_idx").on(t.key, t.engine)],
+);
+
+// How many questions of a key have been asked of the queue, so that none is asked for twice.
+export const drillStocks = sqliteTable("drill_stocks", {
+  key: text("key").primaryKey(),
+  spec: text("spec", { mode: "json" }).$type<Spec>().notNull(),
+  engine: text("engine").notNull(),
+  goal: integer("goal").notNull(),
+  askedAt: text("asked_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});
+
+export const drillAnswers = sqliteTable(
+  "drill_answers",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    drillId: integer("drill_id")
+      .notNull()
+      .references(() => drills.id, { onDelete: "cascade" }),
+    questionId: integer("question_id")
+      .notNull()
+      .references(() => drillQuestions.id, { onDelete: "cascade" }),
+    choice: text("choice").notNull(), // "2H", or a card: "SK"
+    grade: text("grade").$type<Grade>().notNull(),
+    loss: real("loss").notNull(), // in the unit the drill is scored in
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (t) => [
+    uniqueIndex("drill_answers_user_question_idx").on(t.userId, t.questionId),
+    index("drill_answers_drill_idx").on(t.drillId),
+  ],
 );

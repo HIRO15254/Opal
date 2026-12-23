@@ -1,7 +1,7 @@
 import "@mantine/core/styles.css";
 import "../src/styles.css";
 import { AppShell, Button, Group, MantineProvider, Text } from "@mantine/core";
-import { IconList, IconPlayCard, IconSettings } from "@tabler/icons-react";
+import { IconList, IconPlayCard, IconSettings, IconTargetArrow } from "@tabler/icons-react";
 import { Link, useRouter, useShared } from "@void/react";
 import type { ReactNode } from "react";
 import { theme } from "../src/theme";
@@ -9,6 +9,7 @@ import classes from "./layout.module.css";
 
 const NAV = [
   { href: "/", under: [], label: "見直す", Icon: IconPlayCard },
+  { href: "/drills", under: ["/drills"], label: "練習", Icon: IconTargetArrow },
   {
     href: "/tournaments",
     under: ["/tournaments", "/boards", "/import", "/tags"],
@@ -21,8 +22,8 @@ const NAV = [
 export default function RootLayout({ children }: { children: ReactNode }) {
   const { auth } = useShared();
   const path = useRouter().path;
-  // A board brings its own bars to a narrow screen, with the way back in them.
-  const tabs = Boolean(auth.user) && !path.startsWith("/boards");
+  // A board and a drill bring their own bars to a narrow screen, with the way back in them.
+  const tabs = Boolean(auth.user) && !/^\/(boards|drills)\/./.test(path);
   const nav = NAV.map((n) => ({
     ...n,
     on: path === n.href || n.under.some((u) => path.startsWith(u)),

@@ -14,7 +14,7 @@ import { choiceAt } from "./sim";
 import type { Option } from "./system";
 import { shownBy } from "./system";
 
-type Judged = Review["bidding"][number];
+export type Judged = Review["bidding"][number];
 
 const count = (h: Hand) => SUITS.map((u) => h[u].length).join("-");
 

@@ -8,7 +8,7 @@ import { contractText, nextSeat, parseContract, sameSide, SEATS, SUITS } from ".
 import type { Scored } from "../score";
 import { against, contractScore, isVulnerable } from "../score";
 import type { PlaySolver } from "./dd";
-import type { Certainty, Hand, Info } from "./info";
+import type { Certainty, Claim, Hand, Info } from "./info";
 import { CONFIDENCE, fits } from "./info";
 import { ORDER } from "./leads";
 import type { Pause } from "./odds";
@@ -58,7 +58,7 @@ export interface Sim {
   >;
 }
 
-interface Said {
+export interface Said {
   seat: Seat;
   text: string;
 }
@@ -88,7 +88,7 @@ export function choiceAt(info: Pick<Info, "calls" | "hero" | "mine">, n: number)
 }
 
 /** Where an auction ended; null when everybody passed. */
-interface End {
+export interface End {
   contract: Contract;
   declarer: Seat;
 }
@@ -107,7 +107,7 @@ function playOut(said: Array<Said>, hero: Seat, hands: Record<Seat, Hand>): Arra
   return calls;
 }
 
-function endOf(calls: Array<Said>): End | null {
+export function endOf(calls: Array<Said>): End | null {
   const at = calls.findIndex((_, i) => !calls.slice(i).some((c) => parseContract(c.text)));
   const last = calls.at(at - 1);
   const bid = at > 0 && last ? parseContract(last.text) : null;
@@ -127,37 +127,51 @@ function endOf(calls: Array<Said>): End | null {
   };
 }
 
-/**
- * The user's call `n` against the others, on the same deals: where the auctions end and what that
- * scores for the user's side. Null when there is nothing to compare.
- */
-export async function simulateCall(
+/** A point of an auction where the user is to call, as far as they know. */
+export interface Spot {
+  hero: Seat;
+  /** The user's hand. */
+  mine: Hand;
+  vulnerable: string;
+  /** Seeds the drawing of deals, so that the numbers repeat. */
+  key: string;
+  /** The calls before. */
+  before: Array<Said>;
+  claims: Array<Claim>;
+}
+
+/** Calls set side by side on the same deals: where each leads, and its score on every deal. */
+export interface Run {
+  deals: number;
+  loose: number;
+  bids: Array<string>;
+  ends: Array<SimContract>;
+  /** The user's side's scores: per call, by deal. */
+  scores: Array<Array<number>>;
+}
+
+export async function playCalls(
   solver: PlaySolver,
-  info: Info,
-  n: number,
-  unit: Scored,
+  spot: Spot,
+  bids: Array<string>,
   deals = DEALS,
   confidence: Record<Certainty, number> = CONFIDENCE,
   pause?: Pause,
-): Promise<Sim | null> {
-  const choice = choiceAt(info, n);
-  if (choice.settled) {
-    return null;
-  }
-  const bids = [info.calls[n - 1].text, ...choice.others];
-  const mine = new Set(SUITS.flatMap((u) => info.mine[u].split("").map((r) => u + r)));
-  const others = SEATS.filter((s) => s !== info.hero);
+): Promise<Run> {
+  const { hero, before } = spot;
+  const n = before.length + 1;
+  const mine = new Set(SUITS.flatMap((u) => spot.mine[u].split("").map((r) => u + r)));
+  const others = SEATS.filter((s) => s !== hero);
   const { drawn, loose } = drawer(
     {
       unseen: SUITS.flatMap((u) => ORDER.split("").map((r) => u + r)).filter((c) => !mine.has(c)),
       hidden: others.map((seat) => ({ seat, left: 13, played: [], out: [] })),
-      claims: info.claims.flatMap((c) => (c.phase === "auction" && c.n < n ? [c.id] : [])),
+      claims: spot.claims.flatMap((c) => (c.phase === "auction" && c.n < n ? [c.id] : [])),
     },
-    info.claims,
+    spot.claims,
     confidence,
-    mulberry(hash(`${info.key}@${n}`)),
+    mulberry(hash(`${spot.key}@${n}`)),
   )(deals);
-  const before = info.calls.slice(0, n - 1);
 
   const results = bids.map(() => ({
     scores: [] as Array<number>,
@@ -165,14 +179,14 @@ export async function simulateCall(
   }));
   for (const hands of drawn) {
     await pause?.();
-    const all: Record<Seat, Hand> = { N: info.mine, E: info.mine, S: info.mine, W: info.mine };
+    const all: Record<Seat, Hand> = { N: spot.mine, E: spot.mine, S: spot.mine, W: spot.mine };
     others.forEach((seat, i) => {
       all[seat] = hands[i].left;
     });
     // Contracts in the same strain from the same side of the table share their tricks.
     const solved = new Map<string, number>();
     bids.forEach((bid, i) => {
-      const end = endOf(playOut([...before, { seat: info.hero, text: bid }], info.hero, all));
+      const end = endOf(playOut([...before, { seat: hero, text: bid }], hero, all));
       if (!end) {
         results[i].scores.push(0);
         results[i].ends.push({ text: "", end, tricks: 0 });
@@ -190,25 +204,24 @@ export async function simulateCall(
             all,
           );
       solved.set(key, tricks);
-      const score = contractScore(contract, isVulnerable(info.vulnerable, declarer), tricks);
-      results[i].scores.push(sameSide(declarer, info.hero) ? score : -score);
+      const score = contractScore(contract, isVulnerable(spot.vulnerable, declarer), tricks);
+      results[i].scores.push(sameSide(declarer, hero) ? score : -score);
       results[i].ends.push({ text: contractText(contract) + declarer, end, tricks });
     });
   }
 
   // The contract an auction most often ends in stands for it.
-  const summary = (i: number): Sim["played"] => {
-    const { ends, scores } = results[i];
+  const summary = ({ ends, scores }: (typeof results)[number]): SimContract => {
     const counts = new Map<string, number>();
     for (const e of ends) {
       counts.set(e.text, (counts.get(e.text) ?? 0) + 1);
     }
-    const [most, count] = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a));
+    const [most, count] = [...counts].reduce((x, y) => (y[1] > x[1] ? y : x));
     const same = ends.filter((e) => e.text === most);
     const end = same[0].end;
     return {
       contract: end ? contractText(end.contract) : "Pass",
-      declarer: end?.declarer ?? info.hero,
+      declarer: end?.declarer ?? hero,
       share: count / ends.length,
       make: end ? same.filter((e) => e.tricks >= end.contract.level + 6).length / count : 0,
       tricks: meanOf(same.map((e) => e.tricks)).mean,
@@ -216,17 +229,66 @@ export async function simulateCall(
     };
   };
   return {
-    call: n,
     deals: drawn.length,
     loose,
+    bids,
+    ends: results.map(summary),
+    scores: results.map((r) => r.scores),
+  };
+}
+
+/** One of the calls of a run as the user's, against the others. */
+export function simOf(run: Run, i: number, call: number, unit: Scored): Sim {
+  return {
+    call,
+    deals: run.deals,
+    loose: run.loose,
     unit,
-    played: summary(0),
-    options: bids.slice(1).map((bid, k) => {
+    played: run.ends[i],
+    options: run.bids.flatMap((bid, k) => {
+      if (k === i) {
+        return [];
+      }
       const { mean, error } = meanOf(
-        results[k + 1].scores.map((s, d) => against(unit, s, results[0].scores[d])),
+        run.scores[k].map((s, d) => against(unit, s, run.scores[i][d])),
       );
       const clear = Math.max(0, Math.abs(mean) - 2 * error);
-      return { ...summary(k + 1), bid, gain: mean, sure: mean < 0 && clear > 0 ? -clear : clear };
+      return [{ ...run.ends[k], bid, gain: mean, sure: mean < 0 && clear > 0 ? -clear : clear }];
     }),
   };
+}
+
+/**
+ * The user's call `n` against the others, on the same deals: where the auctions end and what that
+ * scores for the user's side. Null when there is nothing to compare.
+ */
+export async function simulateCall(
+  solver: PlaySolver,
+  info: Info,
+  n: number,
+  unit: Scored,
+  deals?: number,
+  confidence?: Record<Certainty, number>,
+  pause?: Pause,
+): Promise<Sim | null> {
+  const choice = choiceAt(info, n);
+  if (choice.settled) {
+    return null;
+  }
+  const run = await playCalls(
+    solver,
+    {
+      hero: info.hero,
+      mine: info.mine,
+      vulnerable: info.vulnerable,
+      key: info.key,
+      before: info.calls.slice(0, n - 1),
+      claims: info.claims,
+    },
+    [info.calls[n - 1].text, ...choice.others],
+    deals,
+    confidence,
+    pause,
+  );
+  return simOf(run, 0, n, unit);
 }

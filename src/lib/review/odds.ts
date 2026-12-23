@@ -64,6 +64,8 @@ export interface Odds {
   honors: Array<{ card: string; seat: Seat; chance: number }>;
   /** Where the card the user played loses; null when it gives up nothing or loses everywhere. */
   why?: Why | null;
+  /** The same for every card that gives something up, where it was asked for. */
+  whys?: Record<string, Why>;
 }
 
 /**
@@ -524,6 +526,7 @@ async function oddsAt(
   deals: number,
   confidence: Record<Certainty, number>,
   pause: Pause | undefined,
+  every: boolean,
 ): Promise<Odds> {
   const more = drawer(view, info.claims, confidence, mulberry(hash(`${info.key}#${view.n}`)));
   const trump = info.contract.strain === "NT" ? null : info.contract.strain;
@@ -575,6 +578,18 @@ async function oddsAt(
 
   const n = drawn.length;
   const best = ranked.options[0];
+  const whyOf = (o: Odds["options"][number]) =>
+    o.card !== best.card && levelOf(o.loss, BANDS[unit]) > 0
+      ? explain({
+          hidden: view.hidden.map((h) => h.seat),
+          drawn,
+          unseen: view.unseen,
+          against: best.card,
+          given: ranked.given.get(o.card) ?? [],
+          played: per.get(o.card) ?? [],
+          best: per.get(best.card) ?? [],
+        })
+      : null;
   return {
     deals: n,
     loose,
@@ -608,18 +623,15 @@ async function oddsAt(
         return [{ card: suit + rank, seat: view.hidden[most].seat, chance: held[most] / n }];
       }),
     ),
-    why:
-      mine && mine.card !== best.card && levelOf(mine.loss, BANDS[unit]) > 0
-        ? explain({
-            hidden: view.hidden.map((h) => h.seat),
-            drawn,
-            unseen: view.unseen,
-            against: best.card,
-            given: ranked.given.get(mine.card) ?? [],
-            played: per.get(mine.card) ?? [],
-            best: per.get(best.card) ?? [],
-          })
-        : null,
+    why: mine ? whyOf(mine) : null,
+    ...(every && {
+      whys: Object.fromEntries(
+        ranked.options.flatMap((o) => {
+          const why = whyOf(o);
+          return why ? [[o.card, why]] : [];
+        }),
+      ),
+    }),
   };
 }
 
@@ -634,12 +646,13 @@ export async function analyseOdds(
   deals = 200,
   confidence = CONFIDENCE,
   pause?: Pause,
+  every = false,
 ): Promise<Map<number, Odds>> {
   // With dummy still hidden (the user's opening lead) a deal takes about ten times as long.
   const found = new Map<number, Odds>();
   for (const v of info.views) {
     const n = v.hidden.length > 2 ? Math.ceil(deals / 4) : deals;
-    found.set(v.n, await oddsAt(solver, info, v, unit, n, confidence, pause));
+    found.set(v.n, await oddsAt(solver, info, v, unit, n, confidence, pause, every));
   }
   return found;
 }

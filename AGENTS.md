@@ -99,6 +99,11 @@
   手に合うコールも選ぶ。範囲は Funbridge のロボットの実際の手に合わせてあり、`agreed` は9割、`inferred` は7割以上合うことが
   `CONFIDENCE` の前提（外れるときも数点・1枚の差なので、`loosened` で広げて配る）。表に意味のないコールは評価しない（`unread`）。`src/lib/review/sim.ts` が、それぞれの候補のあとを4人分この表でビッドさせて着いたコントラクトを比べ、
   `src/lib/review/calls.ts` が判定する。フィールドの結果（`contract_groups`）は画面に並べて見せるだけで、判定には使わない
+- `src/lib/drill/`: 練習（`pages/drills/`）。条件（`spec.ts`）に合う手を、4人とも規則（`src/lib/review/system.ts`）で
+  ビッドさせて配り（`deal.ts`）、候補のコールやリードを全部比べた問題にする（`make.ts`）。規則の答えと計算が食い違う問題や、
+  どれを選んでも差がない問題は捨てる（`isWorth`）。計算はすべてサーバーで、`queues/drills.ts` が条件ごとに作り置きし、
+  `crons/drills.ts` が用意済みの条件の分を切らさない（`store.ts`）。問題は採点ごと画面に送るので、答えた瞬間に評価が出る。
+  問題の作り方や評価を変えたら `store.ts` の `DRILL_ENGINE` を上げる
 - `middleware/`: 全リクエストに番号順で適用（配色スクリプト、ログインユーザーの共有）
 - `db/schema.ts`: アプリのテーブル。認証テーブルは `@auth-schema` から参照（`.void/` に自動生成）
 - `db/migrations/`: 生成した SQL。デプロイ時に順に適用される
