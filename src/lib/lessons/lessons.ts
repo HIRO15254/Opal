@@ -596,7 +596,7 @@ export const LESSONS: Array<Lesson> = [
     ],
     table: [
       { calls: ["1H", "1S"], text: "良い5枚以上。8〜17点", rule: "S12-1" },
-      { calls: ["2C", "2D", "2H"], text: "5枚以上で、オープンできる強さ", rule: "S12-1" },
+      { calls: ["2C", "2D", "2H"], text: "6枚か良い5枚で、オープンできる強さ", rule: "S12-1" },
       { calls: ["X"], text: "12点以上で、残りの3スートに3枚以上", rule: "S12-1" },
       { calls: ["1NT"], text: "15〜18点のバランス型で、相手のスートを止める", rule: "S12-2" },
       { calls: ["2S", "3C"], text: "ジャンプは、良い6枚の弱い手", rule: "S12-3" },

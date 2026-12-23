@@ -16,7 +16,7 @@ export default function LessonsPage({ lessons }: Props) {
     <Page
       size="lg"
       title="教材"
-      note="考え方を読み、例題で確かめてから、同じ場面を練習できます。"
+      note="読んで、例題で確かめ、練習します。"
       right={
         <Button
           component={Link}

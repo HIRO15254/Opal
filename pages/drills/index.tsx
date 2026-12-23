@@ -25,7 +25,7 @@ export default function DrillsPage({ drills }: Props) {
     <Page
       size="lg"
       title="練習"
-      note="条件に合う手を配り、答えるとすぐに評価します。"
+      note="条件に合う手を配り、すぐ評価します。"
       right={
         <Button
           component={Link}
