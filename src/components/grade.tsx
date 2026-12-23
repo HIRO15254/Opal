@@ -3,7 +3,6 @@ import type { CSSProperties } from "react";
 import { Badge, Progress } from "@mantine/core";
 import type { Icon } from "@tabler/icons-react";
 import {
-  IconAlertTriangle,
   IconCheck,
   IconExclamationMark,
   IconQuestionMark,
@@ -33,19 +32,19 @@ export const gradeColor = (grade: Grade, role: "filled" | "light" | "light-color
 
 const vars = (v: Record<`--${string}`, string>): CSSProperties => v;
 
-/** The icon of each grade, and its size on a disc 24 wide. */
-const MARK: Record<Grade, [icon: Icon, size: number]> = {
+/** The icon of each grade, its size on a disc 24 wide, and where it stands twice, how far apart. */
+const MARK: Record<Grade, [icon: Icon, size: number, apart?: number]> = {
   good: [IconExclamationMark, 17],
   best: [IconStarFilled, 14],
   fine: [IconCheck, 16],
   close: [IconTilde, 17],
-  questionable: [IconAlertTriangle, 15],
-  mistake: [IconQuestionMark, 17],
-  blunder: [IconX, 17],
+  questionable: [IconQuestionMark, 17],
+  mistake: [IconX, 17],
+  blunder: [IconQuestionMark, 15, 7.2],
 };
 
 export function GradeMark({ grade, size = 20 }: { grade: Grade; size?: number }) {
-  const [Mark, width] = MARK[grade];
+  const [Mark, width, apart] = MARK[grade];
   const at = 12 - width / 2;
   return (
     <svg
@@ -59,7 +58,9 @@ export function GradeMark({ grade, size = 20 }: { grade: Grade; size?: number })
     >
       <title>{GRADE_LABEL[grade]}</title>
       <circle cx={12} cy={12} r={12} />
-      <Mark x={at} y={at} size={width} stroke={2.8} />
+      {(apart ? [-apart / 2, apart / 2] : [0]).map((dx) => (
+        <Mark key={dx} x={at + dx} y={at} size={width} stroke={2.8} />
+      ))}
     </svg>
   );
 }
