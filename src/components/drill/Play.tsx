@@ -6,12 +6,14 @@ import { IconX } from "@tabler/icons-react";
 import { Link } from "@void/react";
 import { useEffect, useRef, useState } from "react";
 import { fetch } from "void/client";
+import { routeUrl } from "void/routes";
 import { isLegalCall, nextSeat, parseDeal, SUITS } from "../../lib/bridge";
 import type { Ending, Question } from "../../lib/drill/question";
 import { answerOf } from "../../lib/drill/question";
 import type { Spec } from "../../lib/drill/spec";
 import { HERO, nameOf, VULNERABLE, VULNERABLE_LABEL } from "../../lib/drill/spec";
 import { errorText } from "../../lib/fetch-error";
+import { lessonFor } from "../../lib/lessons/lessons";
 import type { Grade } from "../../lib/review/grade";
 import { ActionButton } from "../ActionButton";
 import { CardText, PlayedText } from "../cards";
@@ -72,6 +74,7 @@ export function Play({ id, spec, ready }: { id: number; spec: Spec; ready: Array
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const ahead = useRef<Promise<Followed> | null>(null);
   const params = { id: String(id) };
+  const lesson = lessonFor(spec);
 
   /** Fills up the questions at hand; again in a while when there are not enough yet. */
   const load = async (looks = LOOKS) => {
@@ -272,16 +275,26 @@ export function Play({ id, spec, ready }: { id: number; spec: Spec; ready: Array
                 <LeadAnswer question={q} choice={answer.choice} />
               )}
               {!ending && (
-                <Button
-                  variant="subtle"
-                  size="compact-sm"
-                  mt="sm"
-                  ml={-8}
-                  aria-expanded={open}
-                  onClick={() => setOpen(!open)}
-                >
-                  {open ? "ほかの手を隠す" : "全員の手を見る"}
-                </Button>
+                <Group gap="xs" mt="sm" ml={-8}>
+                  <Button
+                    variant="subtle"
+                    size="compact-sm"
+                    aria-expanded={open}
+                    onClick={() => setOpen(!open)}
+                  >
+                    {open ? "ほかの手を隠す" : "全員の手を見る"}
+                  </Button>
+                  {lesson && (
+                    <Button
+                      component={Link}
+                      href={routeUrl("/lessons/[id]", { params: { id: lesson.id } })}
+                      variant="subtle"
+                      size="compact-sm"
+                    >
+                      教材を読む
+                    </Button>
+                  )}
+                </Group>
               )}
             </Paper>
           )}

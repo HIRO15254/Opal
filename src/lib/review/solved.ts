@@ -22,7 +22,7 @@ import { readCalls } from "./system";
  * Raised whenever the systems, the odds or the verdicts change enough to compute every board
  * again. Reviews Claude wrote are left as they are.
  */
-export const ENGINE = 2;
+export const ENGINE = 3;
 /** Stands for the model in reviews that Claude did not write. */
 export const AUTO = "auto";
 

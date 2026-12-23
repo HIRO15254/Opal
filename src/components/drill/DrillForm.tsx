@@ -1,7 +1,7 @@
 // The conditions of a drill: what is to be decided, the auction or contract it starts from, and
 // what the user holds.
 import {
-  Alert,
+  Anchor,
   Button,
   Checkbox,
   Chip,
@@ -14,10 +14,9 @@ import {
   Text,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { useRouter } from "@void/react";
+import { Link } from "@void/react";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { fetch } from "void/client";
 import { routeUrl } from "void/routes";
 import type { Suit } from "../../lib/bridge";
 import { SUITS } from "../../lib/bridge";
@@ -32,10 +31,10 @@ import {
   VULNERABLE,
   VULNERABLE_LABEL,
 } from "../../lib/drill/spec";
-import { errorText } from "../../lib/fetch-error";
-import { ActionButton } from "../ActionButton";
+import { lessonFor } from "../../lib/lessons/lessons";
 import { SUIT_NAME, SuitIcon } from "../cards";
 import { AuctionEdit, CourseText } from "./AuctionEdit";
+import { StartDrill } from "./StartDrill";
 
 type Range = [number, number];
 
@@ -158,17 +157,15 @@ function HandFields({ hand, onChange }: { hand: HandSpec; onChange: (hand: HandS
 }
 
 export function DrillForm() {
-  const router = useRouter();
   const [spec, setSpec] = useState<Spec>(PRESETS[0].spec);
   const [editing, { open, close }] = useDisclosure(false);
-  const [error, setError] = useState<string | null>(null);
   const presets = PRESETS.filter((p) => p.spec.kind === spec.kind);
+  const lesson = lessonFor(spec);
   const preset = presets.findIndex((p) => situationOf(p.spec) === situationOf(spec));
 
   /** Another situation; what is asked of the hand and the scoring stay. */
   const move = (to: Spec) => {
     setSpec({ ...to, hand: spec.hand, unit: spec.unit, vulnerable: spec.vulnerable });
-    setError(null);
   };
 
   return (
@@ -197,6 +194,18 @@ export function DrillForm() {
             }
           }}
         />
+        {lesson && (
+          <Anchor
+            component={Link}
+            href={routeUrl("/lessons/[id]", { params: { id: lesson.id } })}
+            underline="always"
+            fz="sm"
+            mt={8}
+            display="inline-block"
+          >
+            この場面の教材を読む
+          </Anchor>
+        )}
       </Field>
       {spec.kind === "bid" ? (
         <Field label="ここまでのオークション">
@@ -217,7 +226,6 @@ export function DrillForm() {
               course={spec}
               onDone={(course) => {
                 setSpec({ ...spec, ...course });
-                setError(null);
                 close();
               }}
             />
@@ -278,23 +286,9 @@ export function DrillForm() {
           />
         </Field>
       </Group>
-      {error && <Alert color="red">{error}</Alert>}
-      <ActionButton
-        size="md"
-        disabled={!isWhole(spec)}
-        action={async () => {
-          try {
-            const { id } = await fetch("/api/drills", { method: "POST", body: { spec } });
-            await router.visit(routeUrl("/drills/[id]", { params: { id: String(id) } }), {
-              resolveOn: "data",
-            });
-          } catch (error_) {
-            setError(errorText(error_));
-          }
-        }}
-      >
+      <StartDrill spec={spec} disabled={!isWhole(spec)}>
         はじめる
-      </ActionButton>
+      </StartDrill>
     </Stack>
   );
 }

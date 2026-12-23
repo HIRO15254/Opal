@@ -123,6 +123,12 @@ describe("規則の表が知らないこと", () => {
     expect(shown?.shows.length?.D?.[0] ?? shown?.shows.either?.[0].length?.D?.[0]).toBe(4);
   });
 
+  it("2Sで♣を言わせたあと、♦の長い手は3Dに直して止まる", () => {
+    expect(bids("N", "1NT - 2S - 3C -", "84.73.KT9842.J65")).toBe("3D");
+    expect(bids("N", "1NT - 2S - 3C -", "84.73.J65.KT9842")).toBe("Pass");
+    expect(bids("S", "1NT - 2S - 3C - 3D -", "AK5.KQ4.J96.K432")).toBe("Pass");
+  });
+
   it("エースを聞かれた答えや、スラムを探るコールを最後のコントラクトにしない", () => {
     // After 4NT and the answer, the asker goes back to the hearts they agreed on.
     const next = bids("N", "1H - 3H - 4NT - 5D -", "K74.QJ85.832.KQ3");

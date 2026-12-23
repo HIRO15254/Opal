@@ -1513,6 +1513,22 @@ function menuFor(
         }
       }
     }
+    if (
+      sayc &&
+      opening.seat === p &&
+      !contested &&
+      ourBids.map((c) => c.text).join(" ") === "1NT 2S 3C"
+    ) {
+      return [
+        agreed("3D", { hcp: [0, 8], length: { D: [6, 13] } }, "♦でのサインオフ", {
+          rule: "S4-3",
+          when: (h) => h.D.length >= h.C.length,
+        }),
+        agreed("Pass", { hcp: [0, 8], length: { C: [6, 13] } }, "♣でのサインオフ", {
+          rule: "S4-3",
+        }),
+      ];
+    }
     if (opening.seat === seat && !contested && ourBids.length === 2) {
       return rebids(opening.text, ourBids[1].text, sayc);
     }

@@ -1,5 +1,5 @@
 import { ActionIcon, Button, Grid, Group, Modal, NavLink, Stack, Text } from "@mantine/core";
-import { IconTrash } from "@tabler/icons-react";
+import { IconBook2, IconTrash } from "@tabler/icons-react";
 import { Link, useRouter } from "@void/react";
 import { useState } from "react";
 import { fetch } from "void/client";
@@ -22,7 +22,21 @@ export default function DrillsPage({ drills }: Props) {
   const router = useRouter();
   const [removing, setRemoving] = useState<Drill | null>(null);
   return (
-    <Page size="lg" title="練習" note="条件に合う手を配り、答えるとすぐに評価します。">
+    <Page
+      size="lg"
+      title="練習"
+      note="条件に合う手を配り、答えるとすぐに評価します。"
+      right={
+        <Button
+          component={Link}
+          href="/lessons"
+          variant="default"
+          leftSection={<IconBook2 size={17} />}
+        >
+          教材
+        </Button>
+      }
+    >
       <Grid gap="lg">
         <Grid.Col span={{ base: 12, md: 7 }}>
           <Block>

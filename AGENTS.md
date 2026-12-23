@@ -104,6 +104,8 @@
   どれを選んでも差がない問題は捨てる（`isWorth`）。計算はすべてサーバーで、`queues/drills.ts` が条件ごとに作り置きし、
   `crons/drills.ts` が用意済みの条件の分を切らさない（`store.ts`）。問題は採点ごと画面に送るので、答えた瞬間に評価が出る。
   問題の作り方や評価を変えたら `store.ts` の `DRILL_ENGINE` を上げる
+- `src/lib/lessons/`: 教材（`pages/lessons/`）。練習の場面ごとに、考え方・早見表・例題を持つ。早見表と例題の答えは
+  `tests/lessons.test.ts` が採点の規則（`system.ts`・`leads.ts`）と照合するので、規則を変えたら教材も合わせる
 - `middleware/`: 全リクエストに番号順で適用（配色スクリプト、ログインユーザーの共有）
 - `db/schema.ts`: アプリのテーブル。認証テーブルは `@auth-schema` から参照（`.void/` に自動生成）
 - `db/migrations/`: 生成した SQL。デプロイ時に順に適用される

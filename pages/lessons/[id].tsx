@@ -1,0 +1,145 @@
+import { Anchor, Button, Group, List, Stack, Table, Text, ThemeIcon } from "@mantine/core";
+import { IconAlertTriangle, IconChevronRight } from "@tabler/icons-react";
+import { Link } from "@void/react";
+import { routeUrl } from "void/routes";
+import { CallText } from "../../src/components/cards";
+import { StartDrill } from "../../src/components/drill/StartDrill";
+import { Exercises } from "../../src/components/lessons/Exercises";
+import { Prose } from "../../src/components/Prose";
+import { Block, Page } from "../../src/components/ui";
+import type { Lesson } from "../../src/lib/lessons/lessons";
+import { drillOf } from "../../src/lib/lessons/lessons";
+import type { Props } from "./[id].server";
+
+// Read at length, so lines break between phrases where the browser can tell them apart.
+const PHRASES = { wordBreak: "auto-phrase" } as const;
+
+const AGAINST = { nt: "NT", suit: "切り札あり" };
+
+function Glance({ lesson: l }: { lesson: Lesson }) {
+  return (
+    <Table style={PHRASES}>
+      <Table.Thead>
+        <Table.Tr>
+          <Table.Th pl={0}>{l.kind === "bid" ? "コール" : "持ち札 → リード"}</Table.Th>
+          <Table.Th pr={0}>{l.kind === "bid" ? "意味" : "約束"}</Table.Th>
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody>
+        {l.kind === "bid"
+          ? l.table.map((r) => (
+              <Table.Tr key={r.calls.join() + r.rule}>
+                <Table.Td pl={0} w="34%">
+                  <Group gap={4}>
+                    {r.calls.map((c) => (
+                      <CallText key={c} text={c} />
+                    ))}
+                  </Group>
+                </Table.Td>
+                <Table.Td pr={0} lh={1.7}>
+                  <Prose text={`${r.text} [${r.rule}]`} />
+                </Table.Td>
+              </Table.Tr>
+            ))
+          : l.table.map((r) => (
+              <Table.Tr key={r.held}>
+                <Table.Td pl={0} w="38%" style={{ whiteSpace: "nowrap" }}>
+                  <Text span fw={500} style={{ letterSpacing: "0.04em" }}>
+                    {r.held}
+                  </Text>{" "}
+                  →{" "}
+                  <Text span fw={700}>
+                    {r.lead}
+                  </Text>
+                </Table.Td>
+                <Table.Td pr={0} lh={1.7}>
+                  <Prose
+                    text={`${r.against ? `${AGAINST[r.against]}: ` : ""}${r.text} [${r.rule}]`}
+                  />
+                </Table.Td>
+              </Table.Tr>
+            ))}
+      </Table.Tbody>
+    </Table>
+  );
+}
+
+export default function LessonPage({ lesson: l, next }: Props) {
+  const drill = drillOf(l);
+  return (
+    <Page
+      size="sm"
+      title={l.title}
+      note={
+        <Anchor component={Link} href="/lessons" fz="sm" c="dimmed">
+          教材の一覧
+        </Anchor>
+      }
+    >
+      <Text lh={1.9} style={PHRASES}>
+        <Prose text={l.lead} />
+      </Text>
+      <Block title="考える順番">
+        <Stack gap="lg">
+          {l.steps.map((s, i) => (
+            <Group key={s.title} gap="sm" wrap="nowrap" align="flex-start">
+              <ThemeIcon variant="light" radius="xl" size={26} fz="sm" fw={650}>
+                {i + 1}
+              </ThemeIcon>
+              <div style={PHRASES}>
+                <Text fw={600}>
+                  <Prose text={s.title} />
+                </Text>
+                <Text lh={1.8} mt={2}>
+                  <Prose text={s.text} />
+                </Text>
+              </div>
+            </Group>
+          ))}
+        </Stack>
+      </Block>
+      <Block title="早見表">
+        <Glance lesson={l} />
+      </Block>
+      <Block title="間違えやすいところ">
+        <List
+          spacing="sm"
+          style={PHRASES}
+          icon={
+            <ThemeIcon variant="transparent" color="gray" size={22}>
+              <IconAlertTriangle size={18} aria-hidden />
+            </ThemeIcon>
+          }
+          styles={{ itemWrapper: { alignItems: "flex-start" }, itemLabel: { lineHeight: 1.8 } }}
+        >
+          {l.traps.map((t) => (
+            <List.Item key={t}>
+              <Prose text={t} />
+            </List.Item>
+          ))}
+        </List>
+      </Block>
+      <Exercises key={l.id} lesson={l} />
+      {drill && (
+        <Block title="この場面を練習する" note="毎回違う手が配られ、答えるとすぐに評価します。">
+          <Group grow align="flex-end">
+            <StartDrill spec={{ ...drill, unit: "imp" }}>IMPで練習</StartDrill>
+            <StartDrill spec={{ ...drill, unit: "mp" }} variant="default">
+              MPで練習
+            </StartDrill>
+          </Group>
+        </Block>
+      )}
+      {next && (
+        <Button
+          component={Link}
+          href={routeUrl("/lessons/[id]", { params: { id: next.id } })}
+          variant="subtle"
+          rightSection={<IconChevronRight size={16} aria-hidden />}
+        >
+          次の教材: {next.title}
+        </Button>
+      )}
+    </Page>
+  );
+}

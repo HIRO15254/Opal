@@ -9,7 +9,7 @@ import classes from "./layout.module.css";
 
 const NAV = [
   { href: "/", under: [], label: "見直す", Icon: IconPlayCard },
-  { href: "/drills", under: ["/drills"], label: "練習", Icon: IconTargetArrow },
+  { href: "/drills", under: ["/drills", "/lessons"], label: "練習", Icon: IconTargetArrow },
   {
     href: "/tournaments",
     under: ["/tournaments", "/boards", "/import", "/tags"],
