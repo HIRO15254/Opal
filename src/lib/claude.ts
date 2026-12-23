@@ -61,7 +61,7 @@ export async function callClaude(a: {
         "anthropic-version": "2026-10-21",
         "content-type": "application/json",
       },
-      signal: AbortSignal.timeout(120_000),
+      signal: AbortSignal.timeout(280_000),
       body: JSON.stringify({
         model: a.model,
         max_tokens: MAX_OUTPUT_TOKENS,

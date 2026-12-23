@@ -6,52 +6,35 @@ import { callClaude, ClaudeError } from "../claude";
 import type { Effort, ModelId } from "../claude-models";
 import { costUsd, DEFAULT_MODEL, usdText } from "../claude-models";
 import { assertBudget, recordUsage } from "../claude-usage";
-import { buildFacts } from "./facts";
 import type { Info } from "./info";
-import { cardText, FUNBRIDGE_OPPONENTS, FUNBRIDGE_RULES, SAYC } from "./knowledge";
 import type { DecisionKey, Review, Thread } from "./prompt";
-import {
-  JAPANESE,
-  buildQuestionPrompt,
-  buildRetryPrompt,
-  buildReviewSystem,
-  decisionLabel,
-  parseReview,
-  reviewMessage,
-} from "./prompt";
+import { buildQuestionPrompt, buildRetryPrompt, decisionLabel, reviewMessage } from "./prompt";
 import type { Solved } from "./solved";
-import { keptSims } from "./solved";
+import { factsOf, readReview, REVIEW_EFFORT, REVIEW_SYSTEM } from "./write";
 
-export const REVIEW_MODEL: ModelId = DEFAULT_MODEL;
 const MAX_ATTEMPTS = 2;
-// The review and the questions about it share the system prompt, and so its cache.
-const REVIEW_SYSTEM = buildReviewSystem({
-  card: cardText(SAYC),
-  opponents: FUNBRIDGE_OPPONENTS,
-  rules: FUNBRIDGE_RULES,
-  learned: [],
-  language: JAPANESE,
-});
 
 type Checked<T> = { ok: true; value: T } | { ok: false; issues: Array<string> };
 
 /** Asks Claude, checks the answer and retries once with the issues. Throws ClaudeError. */
 async function ask<T>(a: {
   userId: string;
+  model: ModelId;
   effort: Effort;
   system: Array<SystemBlock>;
   messages: Array<Message>;
   check: (text: string) => Checked<T>;
 }): Promise<{ value: T; costUsd: number }> {
   await assertBudget();
+  const { model } = a;
   const messages = [...a.messages];
   const record = (result: ClaudeResult, ok: boolean, error: string | null) =>
     recordUsage({
       userId: a.userId,
-      model: REVIEW_MODEL,
+      model,
       effort: a.effort,
       usage: result.usage,
-      costUsd: costUsd(REVIEW_MODEL, result.usage),
+      costUsd: costUsd(model, result.usage),
       ok,
       error,
     });
@@ -59,12 +42,12 @@ async function ask<T>(a: {
   let total = 0;
   for (let attempt = 1; ; attempt++) {
     const result = await callClaude({
-      model: REVIEW_MODEL,
+      model,
       effort: a.effort,
       system: a.system,
       messages,
     });
-    total += costUsd(REVIEW_MODEL, result.usage);
+    total += costUsd(model, result.usage);
     if (result.stopReason === "max_tokens") {
       await record(result, false, "max_tokens");
       throw new ClaudeError(`出力が上限に達しました（費用 ${usdText(total)}）`);
@@ -89,20 +72,20 @@ async function ask<T>(a: {
 /** Claude's words on every call and card the user chose, over what was computed. */
 export async function writeReview(a: {
   userId: string;
+  model: ModelId;
   scoring: string;
   info: Info;
   solved: Solved;
 }): Promise<{ review: Review; sheet: string; costUsd: number }> {
-  const { info, solved } = a;
-  const sims = keptSims(solved.sims);
-  const facts = buildFacts({ info, scoring: a.scoring, odds: solved.odds, sims });
+  const facts = factsOf(a.info, a.scoring, a.solved);
   const { value, costUsd: cost } = await ask({
     userId: a.userId,
-    effort: "medium",
+    model: a.model,
+    effort: REVIEW_EFFORT,
     system: REVIEW_SYSTEM,
     messages: [{ role: "user", content: facts.sheet }],
     check: (text): Checked<Review> => {
-      const parsed = parseReview(text, facts, SAYC.rules);
+      const parsed = readReview(text, facts);
       return parsed.ok ? { ok: true, value: parsed.review } : parsed;
     },
   });
@@ -127,6 +110,7 @@ export async function answerQuestion(a: {
   }
   const { value, costUsd: cost } = await ask({
     userId: a.userId,
+    model: DEFAULT_MODEL,
     effort: "low",
     system: REVIEW_SYSTEM,
     messages: [

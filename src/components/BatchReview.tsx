@@ -1,5 +1,7 @@
 import { Alert, Button, Group, Progress, Stack, Text } from "@mantine/core";
-import { usdText } from "../lib/claude-models";
+import type { ModelId } from "../lib/claude-models";
+import { reviewUsd, usdText } from "../lib/claude-models";
+import { ModelSelect } from "./ModelSelect";
 import { Block } from "./ui";
 import type { Reviewable, Reviews } from "./useReviews";
 
@@ -7,12 +9,14 @@ import type { Reviewable, Reviews } from "./useReviews";
 export function BatchReview({
   reviews: r,
   pending,
-  perBoardUsd,
+  model,
+  onModel,
   leftUsd,
 }: {
   reviews: Reviews;
   pending: Array<Reviewable>;
-  perBoardUsd: number | null;
+  model: ModelId;
+  onModel: (model: ModelId) => void;
   leftUsd: number;
 }) {
   const { running } = r;
@@ -43,14 +47,16 @@ export function BatchReview({
               <div>
                 <Text fw={600}>Claudeのレビューがないボードが{pending.length}つあります</Text>
                 <Text fz="sm" c="dimmed">
-                  1ボード1分ほど
-                  {perBoardUsd !== null && `・約 ${usdText(perBoardUsd * pending.length)}`}
+                  1ボード1分ほど・約 {usdText(reviewUsd(model) * pending.length)}
                   ・今月の残り {usdText(leftUsd)}
                 </Text>
               </div>
-              <Button onClick={() => r.add(pending)} disabled={leftUsd <= 0}>
-                まとめてレビュー
-              </Button>
+              <Group gap="xs">
+                <ModelSelect value={model} onChange={onModel} />
+                <Button onClick={() => r.add(pending, model)} disabled={leftUsd <= 0}>
+                  まとめてレビュー
+                </Button>
+              </Group>
             </Group>
           </Block>
         )

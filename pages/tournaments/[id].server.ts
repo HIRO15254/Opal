@@ -1,9 +1,9 @@
-import { boardReviews, boards, matches, tournaments } from "@schema";
+import { boards, matches, tournaments } from "@schema";
 import { HTTPException } from "hono/http-exception";
 import type { InferProps } from "void";
 import { defineHandler, defineHead } from "void";
 import { requireAuth } from "void/auth";
-import { and, asc, avg, db, eq, isNotNull } from "void/db";
+import { and, asc, db, eq } from "void/db";
 import { canReview } from "../../src/lib/admin";
 import { MONTHLY_BUDGET_USD } from "../../src/lib/claude-models";
 import { spentThisMonth } from "../../src/lib/claude-usage";
@@ -42,15 +42,11 @@ export const loader = defineHandler(async (c) => {
   ]);
 
   const allowed = canReview(user);
-  const [marks, [cost], spent, tagging] = await Promise.all([
+  const [marks, spent, tagging] = await Promise.all([
     markBoards(
       user.id,
       bs.map((b) => ({ board: b, heroSeat: t.heroSeat, knockout: t.kind === "KNOCKOUT" })),
     ),
-    db
-      .select({ perBoard: avg(boardReviews.costUsd) })
-      .from(boardReviews)
-      .where(and(eq(boardReviews.userId, user.id), isNotNull(boardReviews.sheet))),
     allowed ? spentThisMonth() : 0,
     readTagging(user.id),
   ]);
@@ -83,8 +79,6 @@ export const loader = defineHandler(async (c) => {
               ? [{ id: b.id, boardNo: b.boardNo }]
               : [],
           ),
-          /** What a review has cost on average, for the estimate; null before the first one. */
-          perBoardUsd: cost?.perBoard ? Number(cost.perBoard) : null,
           leftUsd: Math.max(0, MONTHLY_BUDGET_USD - spent),
         }
       : null,

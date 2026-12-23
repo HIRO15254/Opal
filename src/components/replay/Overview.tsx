@@ -18,7 +18,8 @@ import { useState } from "react";
 import type { DdsResponse } from "../../lib/dds.worker";
 import type { FieldRow } from "../../lib/bridge";
 import { fieldContracts, fieldTricks, mergeField, SEATS, STRAINS } from "../../lib/bridge";
-import { modelLabel, usdText } from "../../lib/claude-models";
+import type { ModelId } from "../../lib/claude-models";
+import { DEFAULT_MODEL, modelLabel, usdText } from "../../lib/claude-models";
 import type { ScoringKind } from "../../lib/format";
 import { rankText, rawText } from "../../lib/format";
 import type { Replay } from "../../lib/replay";
@@ -31,10 +32,11 @@ import {
   gradesOf,
 } from "../../lib/review/grade";
 import type { DecisionKey, Review } from "../../lib/review/prompt";
-import { costOfCard, percent, SEVERITY_LABEL } from "../../lib/review/words";
+import { citedIn, costOfCard, percent, SEVERITY_LABEL } from "../../lib/review/words";
 import type { Unit } from "../../lib/score";
 import { Arrow, CallText, CardText, ContractText, PlayedText, SuitIcon } from "../cards";
 import { GradeBadge, GradeMark } from "../grade";
+import { ModelSelect } from "../ModelSelect";
 import { Flow, levelsOf } from "./Flow";
 import { Folds } from "./Folds";
 import { More } from "./More";
@@ -296,6 +298,7 @@ function RunReview({
   reviewable: boolean;
   allowed: boolean;
 }) {
+  const [model, setModel] = useState<ModelId>(DEFAULT_MODEL);
   if (run.running) {
     return (
       <Group gap="sm" wrap="nowrap" aria-live="polite">
@@ -316,14 +319,16 @@ function RunReview({
   }
   return (
     <Stack gap="sm" align="flex-start">
-      <Button
-        size="xs"
-        variant="default"
-        leftSection={<IconMessagePlus size={15} />}
-        onClick={() => void run.start()}
-      >
-        {again ? "もう一度レビュー" : "Claudeにレビューしてもらう"}
-      </Button>
+      <Group gap="xs">
+        <ModelSelect value={model} onChange={setModel} />
+        <Button
+          variant="default"
+          leftSection={<IconMessagePlus size={15} />}
+          onClick={() => void run.start(model)}
+        >
+          {again ? "もう一度レビュー" : "レビューしてもらう"}
+        </Button>
+      </Group>
       {run.error && <Alert color="red">{run.error}</Alert>}
     </Stack>
   );
@@ -384,15 +389,7 @@ export function Overview({
     );
   }
   const grades = review ? gradesOf(review) : [];
-  // The rules the review cites: a word such as D2 in its summary may be one of them.
-  const cites = new Set(
-    review
-      ? [...review.bidding, ...review.play].flatMap((x) => [
-          ...x.knowledge,
-          ...("rule" in x && x.rule ? [x.rule.id] : []),
-        ])
-      : [],
-  );
+  const cites = review ? citedIn(review) : new Set<string>();
   const levels = review && levelsOf(review.play, replay.declaring, unit);
   return (
     <Stack gap="md">
@@ -458,7 +455,8 @@ export function Overview({
             body: (
               <Stack gap="xs">
                 <Text fz="xs" c="dimmed">
-                  {modelLabel(saved.model)}・{usdText(saved.costUsd)}・
+                  {modelLabel(saved.model)}・
+                  {saved.costUsd > 0 && `これまで${usdText(saved.costUsd)}・`}
                   {saved.updatedAt.slice(0, 16)} UTC
                 </Text>
                 <RunReview run={run} again reviewable={reviewable} allowed={allowed} />

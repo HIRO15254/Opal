@@ -22,6 +22,15 @@ export const SEVERITY_LABEL: Record<Severity, string> = {
   large: "大",
 };
 
+/** The rules a review cites: a word such as D2 in its texts may be one of them, not a card. */
+export const citedIn = (review: Review): Set<string> =>
+  new Set(
+    [...review.bidding, ...review.play].flatMap((x) => [
+      ...x.knowledge,
+      ...("rule" in x && x.rule ? [x.rule.id] : []),
+    ]),
+  );
+
 export const percent = (x: number) => `${Math.round(x * 100)}%`;
 
 /** A loss in words: IMPs on average, the net share of deals at matchpoints, or expected tricks. */

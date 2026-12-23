@@ -31,18 +31,19 @@
 
 ## コマンド
 
-| コマンド           | 内容                                                                                                          |
-| ------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev`         | 開発サーバー（`vp dev`）。Cloudflare の実行環境（workerd）で動く                                              |
-| `pnpm check`       | lint とフォーマットの確認（`vp check`）                                                                       |
-| `pnpm fix`         | lint とフォーマットの自動修正                                                                                 |
-| `pnpm typecheck`   | 型チェック                                                                                                    |
-| `pnpm test`        | テスト（`vp test run`）                                                                                       |
-| `pnpm build`       | 本番ビルド                                                                                                    |
-| `pnpm compute`     | サーバーが手元に任せたボードを計算して送る（`scripts/compute.ts`）。`ENGINE` を上げてデプロイしたあとに動かす |
-| `pnpm db:generate` | スキーマの変更から SQL マイグレーションを生成                                                                 |
-| `pnpm db:migrate`  | ローカルの D1 にマイグレーションを適用                                                                        |
-| `pnpm deploy`      | Cloudflare にデプロイ（`void deploy`）                                                                        |
+| コマンド           | 内容                                                                                                                              |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`         | 開発サーバー（`vp dev`）。Cloudflare の実行環境（workerd）で動く                                                                  |
+| `pnpm check`       | lint とフォーマットの確認（`vp check`）                                                                                           |
+| `pnpm fix`         | lint とフォーマットの自動修正                                                                                                     |
+| `pnpm typecheck`   | 型チェック                                                                                                                        |
+| `pnpm test`        | テスト（`vp test run`）                                                                                                           |
+| `pnpm build`       | 本番ビルド                                                                                                                        |
+| `pnpm compute`     | サーバーが手元に任せたボードを計算して送る（`scripts/compute.ts`）。`ENGINE` を上げてデプロイしたあとに動かす                     |
+| `pnpm review`      | 手元の Claude Code（契約プラン）でその月のボードのレビューを書いて送る。`--compare` は送らずモデルを比べる（`scripts/review.ts`） |
+| `pnpm db:generate` | スキーマの変更から SQL マイグレーションを生成                                                                                     |
+| `pnpm db:migrate`  | ローカルの D1 にマイグレーションを適用                                                                                            |
+| `pnpm deploy`      | Cloudflare にデプロイ（`void deploy`）                                                                                            |
 
 作業の最後に `pnpm check && pnpm typecheck && pnpm test && pnpm build` を通すこと。
 
@@ -101,7 +102,11 @@
   文章: `boards/[id]/review.ts` が、保存済みの計算（なければその場で計算する）を渡して Claude に書かせ、計算だけの評価と置き換える
   （ボードの画面と、セッション画面の一覧・「まとめてレビュー」から呼び、後の2つは `src/components/useReviews.ts` の1つの順番待ちに入る）。
   `boards/[id]/ask.ts` はレビューの判断ごとの質問に Claude が答える口（どれも管理者のみ、Claude の呼び出しは
-  `src/lib/claude-usage.ts` の月額予算を共有し、使い切ると 429 を返す）。判定の根拠にする規則は
+  `src/lib/claude-usage.ts` の月額予算を共有し、使い切ると 429 を返す）。モデルは `src/lib/claude-models.ts` にあり、レビューは画面で選ぶ。
+  `pnpm review` は同じ指示と材料（`src/lib/review/write.ts`）を手元の `claude` に渡し、ツールも設定も `claude` 自身の指示も付けずに
+  書かせて `routes/api/reviews/` に送る。サーバーは API の回答と同じ検査を通してから保存し、予算には数えない。
+  回答は `.void/reviews/` に残り、同じ材料なら書き直さずに使う。複数のモデルの比較は手元だけで行い（`compare.html`）、アプリには置かない。
+  判定の根拠にする規則は
   `src/lib/review/knowledge.ts` の SAYC（ID 付き。S: ビッドで節ごとに S12-2 のように細分、L: リード、D: ディフェンスのカード）で、
   L と D は `src/lib/review/leads.ts` が同じ ID で計算する。カードの判定はトリック数ではなくボードのスコア方式
   （`src/lib/score.ts`。IMP は推奨カードとの平均 IMP 差、MP は負けるディールの割合 − 勝つディールの割合）で

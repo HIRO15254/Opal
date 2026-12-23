@@ -14,9 +14,24 @@ export const MODELS = [
     price: { input: 2, cacheWrite: 2.5, cacheRead: 0.1, output: 10 },
   },
   {
+    id: "claude-sonnet-5-6",
+    label: "Sonnet 5.6",
+    price: { input: 2, cacheWrite: 2.5, cacheRead: 0.1, output: 10 },
+  },
+  {
     id: "claude-opus-5-5",
     label: "Opus 5.5",
     price: { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 },
+  },
+  {
+    id: "claude-opus-5-6",
+    label: "Opus 5.6",
+    price: { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 },
+  },
+  {
+    id: "claude-fable-5-2",
+    label: "Fable 5.2",
+    price: { input: 8, cacheWrite: 10, cacheRead: 0.2, output: 40 },
   },
 ] as const satisfies ReadonlyArray<{
   id: string;
@@ -24,11 +39,13 @@ export const MODELS = [
   price: { input: number; cacheWrite: number; cacheRead: number; output: number };
 }>;
 export type ModelId = (typeof MODELS)[number]["id"];
+export const MODEL_IDS = MODELS.map((m) => m.id);
 export type Effort = "low" | "medium" | "high";
-export const DEFAULT_MODEL: ModelId = "claude-sonnet-5-5";
+export const DEFAULT_MODEL: ModelId = "claude-sonnet-5-6";
 /** Shared by every Claude call of the app. */
 export const MONTHLY_BUDGET_USD = 30;
-export const MAX_OUTPUT_TOKENS = 16_000;
+/** Of thinking and text together. */
+export const MAX_OUTPUT_TOKENS = 32_000;
 
 export interface TokenUsage {
   input: number;
@@ -49,6 +66,10 @@ export function costUsd(model: ModelId, u: TokenUsage): number {
     u.output * p.output;
   return tokens / 1e6;
 }
+
+/** What a review of one board takes, about, to say what one will cost. */
+const REVIEW_TOKENS: TokenUsage = { input: 16_000, cacheWrite: 0, cacheRead: 9000, output: 9000 };
+export const reviewUsd = (model: ModelId): number => costUsd(model, REVIEW_TOKENS);
 
 export function usdText(v: number): string {
   return v < 0.01 ? `$${v.toFixed(4)}` : `$${v.toFixed(2)}`;

@@ -1,16 +1,20 @@
 import { HTTPException } from "hono/http-exception";
 import { defineHandler } from "void";
 import { requireAuth } from "void/auth";
+import { z } from "zod";
 import { canReview } from "../../../../src/lib/admin";
 import { asHttp } from "../../../../src/lib/claude";
+import { MODEL_IDS } from "../../../../src/lib/claude-models";
 import { numbersOf } from "../../../../src/lib/review/backlog";
-import { REVIEW_MODEL, writeReview } from "../../../../src/lib/review/run";
+import { writeReview } from "../../../../src/lib/review/run";
 import { findBoard, getSaved, saveReview } from "../../../../src/lib/review/store";
 
 // POST /api/boards/:id/review — Claude explains every call and card the user chose, over what was
 // computed of the board; what is not there yet is computed first. The review takes the place of
-// the computed one.
-export const POST = defineHandler(async (c) => {
+// the computed one, or of one written before.
+export const POST = defineHandler.withValidator({
+  body: z.object({ model: z.enum(MODEL_IDS) }),
+})(async (c, { body: { model } }) => {
   const user = requireAuth(c);
   if (!canReview(user)) {
     throw new HTTPException(403, { message: "Claudeのレビューは管理者のみ使えます" });
@@ -27,14 +31,14 @@ export const POST = defineHandler(async (c) => {
   }
   const { info, reading, solved } = found;
   const written = await asHttp(() =>
-    writeReview({ userId: user.id, scoring: owned.scoring, info, solved }),
+    writeReview({ userId: user.id, model, scoring: owned.scoring, info, solved }),
   );
   await saveReview(user.id, owned.key, {
     ...written,
     reading,
     claims: info.claims,
     odds: solved.odds,
-    model: REVIEW_MODEL,
+    model,
   });
   return { saved: true };
 });

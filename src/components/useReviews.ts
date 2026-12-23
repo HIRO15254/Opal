@@ -1,12 +1,17 @@
 import { useRouter } from "@void/react";
 import { useEffect, useRef, useState } from "react";
 import { fetch, FetchError } from "void/client";
+import type { ModelId } from "../lib/claude-models";
 import { errorText } from "../lib/fetch-error";
 import { awake } from "../lib/wake-lock";
 
 export interface Reviewable {
   id: number;
   boardNo: number;
+}
+
+interface Asked extends Reviewable {
+  model: ModelId;
 }
 
 export interface Reviews {
@@ -21,7 +26,7 @@ export interface Reviews {
   /** The run ends with the board being reviewed. */
   ending: boolean;
   /** Has boards reviewed, after those already waiting. */
-  add: (boards: Array<Reviewable>) => void;
+  add: (boards: Array<Reviewable>, model: ModelId) => void;
   stop: () => void;
 }
 
@@ -39,7 +44,7 @@ export function useReviews(): Reviews {
   const [stopped, setStopped] = useState<string | null>(null);
   const [ending, setEnding] = useState(false);
   // For the run, which outlives the renders it was started in.
-  const queue = useRef<Array<Reviewable>>([]);
+  const queue = useRef<Array<Asked>>([]);
   const current = useRef<number | null>(null);
   const live = useRef(true);
   useEffect(() => {
@@ -51,7 +56,7 @@ export function useReviews(): Reviews {
     };
   }, []);
 
-  const change = (next: Array<Reviewable>) => {
+  const change = (next: Array<Asked>) => {
     queue.current = next;
     setWaiting(next);
   };
@@ -60,11 +65,15 @@ export function useReviews(): Reviews {
     try {
       for (let next = queue.current.at(0); next; next = queue.current.at(0)) {
         change(queue.current.slice(1));
-        const { id, boardNo } = next;
+        const { id, boardNo, model } = next;
         current.current = id;
         try {
           setRunning(next);
-          await fetch("/api/boards/[id]/review", { method: "POST", params: { id: String(id) } });
+          await fetch("/api/boards/[id]/review", {
+            method: "POST",
+            params: { id: String(id) },
+            body: { model },
+          });
           if (live.current) {
             await router.refresh();
           }
@@ -92,7 +101,7 @@ export function useReviews(): Reviews {
     failed,
     stopped,
     ending,
-    add(boards) {
+    add(boards, model) {
       const fresh = boards.filter(
         (b) => b.id !== current.current && !queue.current.some((q) => q.id === b.id),
       );
@@ -101,7 +110,7 @@ export function useReviews(): Reviews {
       }
       setStopped(null);
       const idle = current.current === null && queue.current.length === 0;
-      change([...queue.current, ...fresh]);
+      change([...queue.current, ...fresh.map((b) => ({ ...b, model }))]);
       if (idle) {
         setDone(0);
         setFailed([]);

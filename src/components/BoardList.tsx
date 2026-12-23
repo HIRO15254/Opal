@@ -15,7 +15,8 @@ import {
 import { Link } from "@void/react";
 import type { Seat } from "../lib/bridge";
 import { parseCard, parseContract, resultText, sameSide, toSeatOrNull } from "../lib/bridge";
-import { usdText } from "../lib/claude-models";
+import type { ModelId } from "../lib/claude-models";
+import { modelLabel, reviewUsd, usdText } from "../lib/claude-models";
 import type { ScoringKind } from "../lib/format";
 import { rawText, scoreText } from "../lib/format";
 import type { Tally } from "../lib/review/grade";
@@ -46,7 +47,7 @@ export interface BoardRow extends BoardMark {
 interface ReviewIn extends Reviews {
   /** The boards Claude can write about and has not yet. */
   pending: Array<Reviewable>;
-  perBoardUsd: number | null;
+  model: ModelId;
 }
 
 /** Stands where Claude has not written about a board, and has it do so when pressed twice: it costs. */
@@ -66,9 +67,8 @@ function AskReview({ item, review: r }: { item: Reviewable; review: ReviewIn }) 
         </button>
       </Popover.Target>
       <Popover.Dropdown p="xs">
-        <Button size="xs" onClick={() => r.add([item])}>
-          Claudeにレビューしてもらう
-          {r.perBoardUsd !== null && `（約 ${usdText(r.perBoardUsd)}）`}
+        <Button size="xs" onClick={() => r.add([item], r.model)}>
+          {modelLabel(r.model)}にレビューしてもらう（約 {usdText(reviewUsd(r.model))}）
         </Button>
       </Popover.Dropdown>
     </Popover>

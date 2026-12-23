@@ -1,5 +1,6 @@
 import { Box, Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { IconCalendar, IconCoin, IconDownload, IconScale, IconUsers } from "@tabler/icons-react";
+import { useState } from "react";
 import { BatchReview } from "../../src/components/BatchReview";
 import { ChecksLeft, useChecks } from "../../src/components/Checks";
 import { BoardList, BoardListKey } from "../../src/components/BoardList";
@@ -10,6 +11,8 @@ import { TagButton, TagsOf } from "../../src/components/tags";
 import { Block, Page } from "../../src/components/ui";
 import { useReviews } from "../../src/components/useReviews";
 import { toSeat } from "../../src/lib/bridge";
+import type { ModelId } from "../../src/lib/claude-models";
+import { DEFAULT_MODEL } from "../../src/lib/claude-models";
 import { partNames } from "../../src/lib/events";
 import {
   dayText,
@@ -47,9 +50,9 @@ export default function SessionPage({
   const hero = toSeat(t.heroSeat, "S");
   const left = useChecks();
   const reviews = useReviews();
+  const [model, setModel] = useState<ModelId>(DEFAULT_MODEL);
   // Where Claude's review can be had of a board in the list.
-  const review = batch &&
-    batch.leftUsd > 0 && { ...reviews, pending: batch.pending, perBoardUsd: batch.perBoardUsd };
+  const review = batch && batch.leftUsd > 0 && { ...reviews, pending: batch.pending, model };
 
   return (
     <TagsOf value={tagging}>
@@ -114,7 +117,8 @@ export default function SessionPage({
           <BatchReview
             reviews={reviews}
             pending={batch.pending}
-            perBoardUsd={batch.perBoardUsd}
+            model={model}
+            onModel={setModel}
             leftUsd={batch.leftUsd}
           />
         )}
