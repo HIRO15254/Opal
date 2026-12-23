@@ -136,13 +136,31 @@ describe("gist", () => {
     ).toEqual({ hcp: [8, 11], length: { H: [5, 5] } });
   });
 
+  it("バランス型なら、どのスートも2〜5枚", () => {
+    expect(gistOf({ hcp: [15, 17], balanced: true, length: { S: [5, 13], H: [0, 3] } })).toEqual({
+      hcp: [15, 17],
+      length: { S: [5, 5], H: [2, 3], D: [2, 5], C: [2, 5] },
+    });
+  });
+
+  it("いくつかの型のどれかなら、すべての型を含む範囲だけを採る", () => {
+    expect(
+      gistOf({
+        either: [
+          { hcp: [12, 16], length: { S: [4, 5], H: [0, 2] } },
+          { hcp: [17, 37], length: { H: [0, 3] } },
+        ],
+      }),
+    ).toEqual({ hcp: [12, 37], length: { H: [0, 3] } });
+  });
+
   it("食い違うときは後の情報を採る", () => {
     expect(gistOf({ hcp: [0, 7] }, { hcp: [12, 14] })).toEqual({ hcp: [12, 14], length: {} });
   });
 
-  it("残る情報がなければ null", () => {
-    expect(gistOf({ length: { S: [0, 5] } })).toBeNull();
-    expect(gist([])).toBeNull();
+  it("ほとんど何も言わない情報だけなら、何も残らない", () => {
+    expect(gistOf({ length: { S: [0, 5] } })).toEqual({ length: {} });
+    expect(gist([])).toEqual({ length: {} });
   });
 });
 

@@ -208,33 +208,54 @@ const both = (a: [number, number] | undefined, b: [number, number]): [number, nu
   return lo <= hi ? [lo, hi] : b;
 };
 
+/** What a claim says of the points or of one suit: outright, and as wide as its alternatives go. */
+function rangesIn(
+  shows: Shows,
+  of: (s: Shows) => [number, number] | undefined,
+): Array<[number, number]> {
+  const own = of(shows);
+  const each = (shows.either ?? []).map(of);
+  const some = each.flatMap((x) => (x ? [x] : []));
+  return [
+    ...(own ? [own] : []),
+    ...(some.length > 0 && some.length === each.length
+      ? [
+          [Math.min(...some.map((x) => x[0])), Math.max(...some.map((x) => x[1]))] satisfies [
+            number,
+            number,
+          ],
+        ]
+      : []),
+  ];
+}
+
 /**
  * What claims about one hand come to together: the narrowest range of its points and lengths.
- * Lengths that say little (no more than five, say) are left out. Null when nothing is left.
+ * Lengths that say little (no more than five, say) are left out, except in a balanced hand.
  */
-export function gist(claims: Array<Claim>): Shows | null {
-  const all: Shows & { length: NonNullable<Shows["length"]> } = { length: {} };
+export function gist(claims: Array<Claim>): Pick<Shows, "hcp" | "length"> {
+  let hcp: Shows["hcp"];
+  const length: NonNullable<Shows["length"]> = {};
   for (const { shows } of claims) {
-    if (shows.hcp) {
-      all.hcp = both(all.hcp, shows.hcp);
-    }
-    if (shows.balanced) {
-      all.balanced = true;
+    for (const range of rangesIn(shows, (s) => s.hcp)) {
+      hcp = both(hcp, range);
     }
     for (const u of SUITS) {
-      const range = shows.length?.[u];
-      if (range) {
-        all.length[u] = both(all.length[u], range);
+      for (const range of rangesIn(shows, (s) => s.length?.[u])) {
+        length[u] = both(length[u], range);
       }
     }
   }
+  const balanced = claims.some((c) => c.shows.balanced);
   for (const u of SUITS) {
-    const range = all.length[u];
-    if (range && range[0] < 4 && range[1] > 3) {
-      delete all.length[u];
+    const range = length[u];
+    if (balanced) {
+      length[u] = both(range, [2, 5]);
+    } else if (range && range[0] < 4 && range[1] > 3) {
+      delete length[u];
     }
   }
-  return all.hcp || all.balanced || Object.keys(all.length).length > 0 ? all : null;
+  return { hcp, length };
 }
 
 /** The four seats as they are drawn, the user's at the bottom. */

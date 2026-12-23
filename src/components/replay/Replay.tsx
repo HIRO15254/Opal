@@ -93,10 +93,13 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
   // The review's odds are kept in the order of the user's cards.
   const chosen = cards.filter((c) => c.own);
   const kept = props.lab?.odds;
-  const odds =
-    kept?.length === chosen.length && moment?.kind === "card" && moment.own
-      ? kept[chosen.indexOf(moment)]
+  // The hidden hands stay as they looked at the user's last decision until the next one.
+  const latest = moment?.kind === "card" ? chosen.filter((c) => c.n <= moment.n).at(-1) : undefined;
+  const estimate =
+    kept?.length === chosen.length && latest && !isPending(latest)
+      ? kept[chosen.indexOf(latest)]
       : null;
+  const odds = latest === moment ? estimate : null;
   const call =
     moment?.kind === "call" ? review?.bidding.find((x) => x.call === moment.n) : undefined;
   const play = moment?.kind === "card" ? review?.play.find((x) => x.card === moment.n) : undefined;
@@ -286,7 +289,7 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
               replay={r}
               moment={moment}
               open={open && !pending}
-              odds={pending ? null : odds}
+              estimate={estimate}
               claims={saved?.claims ?? []}
               marks={pending ? null : marks}
               hideChoice={pending}

@@ -76,6 +76,10 @@
 .fan > span {
   display: flex;
 }
+/* Room for the marks also where there are none, so that the table keeps its height. */
+.table[data-play] .fan {
+  min-height: calc(var(--w) * 1.4 + 22px);
+}
 /* The card played is out of the hand: nothing lies under it. */
 .fan:has([data-played]) {
   --step: min(calc(var(--w) * 0.74), calc((100cqw - 2 * var(--w) - 25px) / 11));
@@ -191,15 +195,15 @@ button.card {
   font-size: 14px;
   color: var(--mantine-color-text);
 }
+/* As wide for a range as for a number. */
 .lengths {
   display: grid;
-  grid-template-columns: auto auto;
-  gap: 2px 14px;
+  grid-template-columns: repeat(2, 38px);
+  gap: 2px 8px;
   justify-content: start;
 }
 .top .lengths {
-  grid-auto-flow: column;
-  grid-template-columns: none;
+  grid-template-columns: repeat(4, 38px);
 }
 .length {
   white-space: nowrap;

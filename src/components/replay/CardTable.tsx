@@ -7,12 +7,10 @@ import type { CallMoment, Moment, Places, Replay } from "../../lib/replay";
 import { gist, knownAt, placesFrom, seen, suitOf } from "../../lib/replay";
 import type { Grade } from "../../lib/review/grade";
 import type { Claim, Hand } from "../../lib/review/info";
-import { describe } from "../../lib/review/info";
 import type { DecisionKey } from "../../lib/review/prompt";
 import type { Odds } from "../../lib/review/odds";
 import { CallText, SuitIcon } from "../cards";
 import { GradeMark } from "../grade";
-import { Prose } from "../Prose";
 import classes from "./CardTable.module.css";
 
 // Red and black apart, as players sort their cards.
@@ -115,37 +113,52 @@ export function Rows({ hand }: { hand: Hand }) {
   );
 }
 
-/** A hidden hand as the odds see it, or the gist of what is known about it. */
-function Ghost({ seat, odds, claims }: { seat: Seat; odds: Odds | null; claims: Array<Claim> }) {
-  const likely = odds?.seats.find((s) => s.seat === seat);
-  if (likely) {
-    return (
-      <div className={classes.ghost}>
-        <span>
-          HCP{" "}
-          <strong>
-            {likely.hcp[0] === likely.hcp[1] ? likely.hcp[0] : `${likely.hcp[0]}–${likely.hcp[1]}`}
-          </strong>
-        </span>
-        <span className={classes.lengths}>
-          {likely.lengths.map((l) => (
-            <span
-              key={l.suit}
-              className={classes.length}
-              title={`${l.length}枚の見込み ${Math.round(l.chance * 100)}%`}
-            >
-              <SuitIcon suit={l.suit} />
-              <b style={{ opacity: 0.35 + 0.65 * l.chance }}>{l.length}</b>
-            </span>
-          ))}
-        </span>
-      </div>
-    );
+/** A range in little room; `most` is as good as no upper end. */
+const span = (range: [number, number] | undefined, most: number) => {
+  if (!range) {
+    return "?";
   }
+  const [lo, hi] = range;
+  return lo === hi ? `${lo}` : hi >= most ? `${lo}+` : `${lo}–${hi}`;
+};
+
+/**
+ * A hidden hand, always in the same frame: as estimated, or the ranges known so far where there
+ * is no estimate.
+ */
+function Ghost({
+  seat,
+  estimate,
+  claims,
+}: {
+  seat: Seat;
+  estimate: Odds | null;
+  claims: Array<Claim>;
+}) {
+  const likely = estimate?.seats.find((s) => s.seat === seat);
   const known = gist(claims);
   return (
     <div className={classes.ghost}>
-      <span>{known ? <Prose text={describe(known)} /> : "まだ分からない"}</span>
+      <span>
+        HCP <strong>{span(likely?.hcp ?? known.hcp, 37)}</strong>
+      </span>
+      <span className={classes.lengths}>
+        {SUITS.map((u) => {
+          const l = likely?.lengths.find((x) => x.suit === u);
+          return (
+            <span
+              key={u}
+              className={classes.length}
+              title={l && `${l.length}枚の見込み ${Math.round(l.chance * 100)}%`}
+            >
+              <SuitIcon suit={u} />
+              <b style={l && { opacity: 0.35 + 0.65 * l.chance }}>
+                {l ? l.length : span(known.length?.[u], 10)}
+              </b>
+            </span>
+          );
+        })}
+      </span>
     </div>
   );
 }
@@ -206,7 +219,7 @@ export function CardTable({
   replay: r,
   moment: m,
   open,
-  odds,
+  estimate,
   claims,
   marks,
   hideChoice,
@@ -218,7 +231,8 @@ export function CardTable({
   moment: Moment | null;
   /** Show the hidden hands. */
   open: boolean;
-  odds: Odds | null;
+  /** The odds of the user's latest decision, for the hidden hands. */
+  estimate: Odds | null;
   claims: Array<Claim>;
   marks: Map<string, Grade> | null;
   /** The user is still thinking: do not show what they chose. */
@@ -230,10 +244,9 @@ export function CardTable({
   const visible = m && !open ? seen(r, m) : PLACES.map((p) => places[p]);
   const hands = m?.kind === "card" ? m.before.hands : r.hands;
   const known = m ? knownAt(claims, r, m) : [];
-  // The user's own choice is shown in the hand; everyone else's card is already on the table.
   const trick =
     m?.kind === "card"
-      ? [...m.before.trick, ...(m.own ? [] : [{ seat: m.seat, card: m.card }])]
+      ? [...m.before.trick, ...(hideChoice ? [] : [{ seat: m.seat, card: m.card }])]
       : [];
 
   const [ours, theirs] =
@@ -245,7 +258,7 @@ export function CardTable({
   const tally = `${ours} – ${theirs}`;
 
   return (
-    <div className={classes.table}>
+    <div className={classes.table} data-play={m?.kind === "card" || undefined}>
       {PLACES.map((place) => {
         const seat = places[place];
         const turn = m?.seat === seat;
@@ -264,7 +277,11 @@ export function CardTable({
               )}
             </span>
             {!visible.includes(seat) ? (
-              <Ghost seat={seat} odds={odds} claims={known.filter((c) => c.seat === seat)} />
+              <Ghost
+                seat={seat}
+                estimate={estimate}
+                claims={known.filter((c) => c.seat === seat)}
+              />
             ) : flat ? (
               <Fan
                 hand={hands[seat]}
@@ -291,7 +308,7 @@ export function CardTable({
                   className={classes.card}
                   data-place={place}
                   data-suit={suitOf(on.card)}
-                  data-played={(on.seat === m.seat && !m.own) || undefined}
+                  data-played={on.seat === m.seat || undefined}
                 >
                   <Face card={on.card} />
                 </span>
