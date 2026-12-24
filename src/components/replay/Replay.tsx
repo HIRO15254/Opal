@@ -23,7 +23,6 @@ import { ProseOf } from "../Prose";
 import { TagButton, TagsOf } from "../tags";
 import { CardTable } from "./CardTable";
 import { Coach } from "./Coach";
-import { HandChoice } from "./HiddenHand";
 import { gradesOfOptions } from "./Options";
 import { Overview } from "./Overview";
 import { Rail, Steps } from "./Rail";
@@ -48,8 +47,6 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
     r.moments.some((m) => m.key === props.at) ? props.at : null,
   );
   const [open, setOpen] = useState(false);
-  // Hidden hands as what is left of them, not as dealt.
-  const [now, setNow] = useState(false);
   // Answer first: grades are held back until the user has picked a card or asked for them.
   const [thinking, setThinking] = useState(false);
   const [answers, setAnswers] = useState<Partial<Record<DecisionKey, string>>>({});
@@ -254,15 +251,6 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
                   </Button>
                 )}
                 {moment && (
-                  <Group ml="auto" visibleFrom="md">
-                    <HandChoice
-                      now={now}
-                      onChange={setNow}
-                      disabled={moment.kind === "call" || (open && !pending)}
-                    />
-                  </Group>
-                )}
-                {moment && (
                   <Button
                     size="xs"
                     className={classes.all}
@@ -283,8 +271,6 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
               open={open && !pending}
               guesses={pending || !figures ? null : figures.guesses}
               uncomputed={!figures}
-              now={now && moment?.kind === "card"}
-              onNow={setNow}
               claims={saved?.claims ?? []}
               marks={pending ? null : marks}
               hideChoice={pending}

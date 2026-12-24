@@ -84,6 +84,20 @@ describe("buildReplay", () => {
     expect(m.before.played.W).toEqual(["CJ"]);
   });
 
+  it("トリックは、4枚目が出たところで取った側に数える", () => {
+    const { moments } = replayFor("S");
+    const won = moments.flatMap((m) => (m.kind === "card" ? [m.won] : []));
+    expect(won.slice(0, 5)).toEqual([
+      { declarer: 0, defence: 0 },
+      { declarer: 0, defence: 0 },
+      { declarer: 0, defence: 0 },
+      { declarer: 1, defence: 0 },
+      { declarer: 1, defence: 0 },
+    ]);
+    // Also the last one, after which no card comes.
+    expect(won.at(-1)).toEqual({ declarer: 2, defence: 0 });
+  });
+
   it("出せるカードが1枚だけなら判断にしない", () => {
     const { moments } = replayFor("S", {
       ...BOARD,

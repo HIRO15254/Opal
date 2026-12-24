@@ -5,14 +5,14 @@ import { useDisclosure } from "@mantine/hooks";
 import { IconInfoCircle } from "@tabler/icons-react";
 import { useState } from "react";
 import type { Seat, Suit } from "../../lib/bridge";
-import { nextSeat, SUITS } from "../../lib/bridge";
-import type { CallMoment, Moment, Places, Replay } from "../../lib/replay";
+import { contractText, endOf, nextSeat, SUITS } from "../../lib/bridge";
+import type { CallMoment, CardMoment, Moment, Places, Replay } from "../../lib/replay";
 import { boundsAt, knownAt, placesFrom, seen, suitOf } from "../../lib/replay";
 import type { Grade } from "../../lib/review/grade";
 import type { Guesses } from "../../lib/review/guess";
 import type { Claim, Hand } from "../../lib/review/info";
 import type { DecisionKey } from "../../lib/review/prompt";
-import { CallText, SuitIcon } from "../cards";
+import { CallText, PlayedText, SuitIcon } from "../cards";
 import { GradeMark } from "../grade";
 import classes from "./CardTable.module.css";
 import { Ghost, SeatSheet } from "./HiddenHand";
@@ -167,6 +167,54 @@ function Auction({
   );
 }
 
+/** The contract the auction has come to. */
+function Standing({ calls }: { calls: Array<CallMoment> }) {
+  const end = endOf(calls);
+  return (
+    <div className={classes.score}>
+      <span>
+        <small>いまのコントラクト</small>
+        {end ? (
+          <PlayedText contract={contractText(end.contract)} declarer={end.declarer} />
+        ) : (
+          "まだなし"
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** What a side is still to take for its goal; nothing once the other side has reached its own. */
+const says = (left: number, other: number, goal: string) =>
+  left <= 0 ? `${goal}確定` : other <= 0 ? "" : `あと${left}で${goal}`;
+
+/** The contract, and the tricks each side has with what it still needs. */
+function Score({ replay: r, won }: { replay: Replay; won: CardMoment["won"] }) {
+  if (!r.contract) {
+    return null;
+  }
+  const target = r.contract.level + 6;
+  const makes = target - won.declarer;
+  const sets = 14 - target - won.defence;
+  const declarer = { ours: r.declaring, tricks: won.declarer, says: says(makes, sets, "メイク") };
+  const defence = { ours: !r.declaring, tricks: won.defence, says: says(sets, makes, "ダウン") };
+  return (
+    <div className={classes.score}>
+      <PlayedText contract={contractText(r.contract)} declarer={r.declarer} />
+      {(r.declaring ? [declarer, defence] : [defence, declarer]).map((s) => (
+        <span key={s.ours ? "ours" : "theirs"}>
+          <b>{s.tricks}</b>
+          <small>
+            {s.ours ? "自分側" : "相手側"}のトリック
+            <br />
+            {s.says}
+          </small>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 const PLACES = ["top", "right", "bottom", "left"] as const;
 
 export function CardTable({
@@ -175,8 +223,6 @@ export function CardTable({
   open,
   guesses,
   uncomputed,
-  now,
-  onNow,
   claims,
   marks,
   hideChoice,
@@ -192,9 +238,6 @@ export function CardTable({
   guesses: Guesses | null;
   /** The server has not got to the guesses yet. */
   uncomputed: boolean;
-  /** Hidden hands as what is left of them, not as dealt. */
-  now: boolean;
-  onNow: (now: boolean) => void;
   claims: Array<Claim>;
   marks: Map<string, Grade> | null;
   /** The user is still thinking: do not show what they chose. */
@@ -215,14 +258,7 @@ export function CardTable({
     m?.kind === "card"
       ? [...m.before.trick, ...(hideChoice ? [] : [{ seat: m.seat, card: m.card }])]
       : [];
-
-  const [ours, theirs] =
-    m?.kind === "card"
-      ? r.declaring
-        ? [m.before.won.declarer, m.before.won.defence]
-        : [m.before.won.defence, m.before.won.declarer]
-      : [0, 0];
-  const tally = `${ours} – ${theirs}`;
+  const calls = r.moments.flatMap((x) => (x.kind === "call" ? [x] : []));
 
   return (
     <div className={classes.table} data-play={m?.kind === "card" || undefined}>
@@ -235,9 +271,6 @@ export function CardTable({
           <span className={classes.name}>
             <b>{seat}</b>
             {roleOf(r, seat)}
-            {place === "bottom" && m?.kind === "card" && (
-              <span className={classes.tally}>{tally}</span>
-            )}
             {hidden && <IconInfoCircle size={14} aria-hidden />}
           </span>
         );
@@ -259,14 +292,7 @@ export function CardTable({
                 }}
               >
                 {name}
-                <Ghost
-                  moment={m}
-                  seat={seat}
-                  bounds={hidden}
-                  guesses={guesses}
-                  now={now}
-                  wide={flat}
-                />
+                <Ghost moment={m} seat={seat} bounds={hidden} guesses={guesses} wide={flat} />
               </button>
             ) : flat ? (
               <Fan
@@ -295,8 +321,6 @@ export function CardTable({
           claims={known}
           guesses={guesses}
           uncomputed={uncomputed}
-          now={now}
-          onNow={onNow}
         />
       )}
 
@@ -319,17 +343,16 @@ export function CardTable({
                 <span key={place} className={classes.empty} data-place={place} />
               );
             })}
-            <span className={classes.won}>{tally}</span>
           </div>
         ) : (
-          <Auction
-            calls={r.moments.flatMap((x) => (x.kind === "call" ? [x] : []))}
-            places={places}
-            at={m}
-            onGo={onGo}
-          />
+          <Auction calls={calls} places={places} at={m} onGo={onGo} />
         )}
       </div>
+
+      {m?.kind === "card" && <Score replay={r} won={hideChoice ? m.before.won : m.won} />}
+      {m?.kind === "call" && (
+        <Standing calls={calls.filter((c) => (hideChoice ? c.n < m.n : c.n <= m.n))} />
+      )}
     </div>
   );
 }

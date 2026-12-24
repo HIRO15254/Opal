@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import { isLegalCall, nextSeat, SUITS } from "../src/lib/bridge";
+import { endOf, isLegalCall, nextSeat, SUITS } from "../src/lib/bridge";
 import { drillOf, LESSONS, lessonFor } from "../src/lib/lessons/lessons";
 import type { Exercise } from "../src/lib/lessons/lessons";
 import { PRESETS } from "../src/lib/drill/spec";
 import type { Hand } from "../src/lib/review/info";
 import { ruleById, SAYC } from "../src/lib/review/knowledge";
 import { leadFrom } from "../src/lib/review/leads";
-import { endOf } from "../src/lib/review/sim";
 import { chooseCall, menuAt } from "../src/lib/review/system";
 
 const said = (e: Pick<Exercise, "first" | "calls">) =>

@@ -3,6 +3,9 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   mergeField,
   parseAuction,
+  contractText,
+  SEATS,
+  endOf,
   parseContract,
   parseContractGroups,
   parseDeal,
@@ -132,5 +135,28 @@ describe("bridge helpers", () => {
 
   it("reads an empty knockout list", () => {
     expect(parseKnockoutRounds(undefined)).toEqual([]);
+  });
+});
+
+const after = (...texts: Array<string>) => {
+  const end = endOf(texts.map((text, i) => ({ seat: SEATS[i % 4], text })));
+  return end && contractText(end.contract) + end.declarer;
+};
+
+describe("endOf", () => {
+  it("tells the contract at any point of the auction, also right after a bid", () => {
+    expect(after()).toBeNull();
+    expect(after("Pass", "Pass")).toBeNull();
+    expect(after("1S")).toBe("1SN");
+    expect(after("1S", "Pass", "2H")).toBe("2HS");
+    // Declarer is who named the strain first on the side.
+    expect(after("1S", "2C", "2S")).toBe("2SN");
+    expect(after("1S", "2C", "2S", "Pass")).toBe("2SN");
+  });
+
+  it("carries a double until the next bid", () => {
+    expect(after("1NT", "X")).toBe("1NTXN");
+    expect(after("1NT", "X", "XX", "Pass")).toBe("1NTXXN");
+    expect(after("1NT", "X", "2C")).toBe("2CS");
   });
 });

@@ -1,7 +1,7 @@
 // Makes the questions of a drill (question.ts) from a deal: draws deals that agree with what the
 // user knows and compares every call or lead that comes into question on them. Pure; the solver is
 // passed in.
-import type { Seat } from "../bridge";
+import type { Said, Seat } from "../bridge";
 import {
   contractText,
   isLegalCall,
@@ -21,7 +21,6 @@ import { buildInfo, fits, handHcp } from "../review/info";
 import { agreementsAt } from "../review/leads";
 import type { Pause } from "../review/odds";
 import { analyseOdds, BANDS, judge, leaderTricks, levelOf, rankCards } from "../review/odds";
-import type { Said } from "../review/sim";
 import { playCalls, simOf } from "../review/sim";
 import { chooseCall, menuAt, readCalls } from "../review/system";
 import type { Scored } from "../score";

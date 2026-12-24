@@ -50,6 +50,8 @@ export interface CardMoment {
   own: boolean;
   legal: Array<string>;
   before: Position;
+  /** The tricks won once the card lies on the table. */
+  won: Position["won"];
 }
 
 export type Moment = CallMoment | CardMoment;
@@ -131,6 +133,10 @@ export function buildReplay(b: ReplayBoard, hero: Seat): Replay | null {
   if (contract && declarer) {
     parsePlay(b.play, contract.strain).forEach((t, ti) => {
       const row = order(t);
+      const then = { ...won };
+      if (t.winner) {
+        then[sameSide(t.winner, declarer) ? "declarer" : "defence"]++;
+      }
       row.forEach(({ seat, suit, rank }, k) => {
         const led = row[0].suit;
         const suits = k > 0 && left[seat][led] !== "" ? [led] : SUITS;
@@ -152,6 +158,7 @@ export function buildReplay(b: ReplayBoard, hero: Seat): Replay | null {
             played: { N: [...played.N], E: [...played.E], S: [...played.S], W: [...played.W] },
             out: { N: [...out.N], E: [...out.E], S: [...out.S], W: [...out.W] },
           },
+          won: k === 3 ? then : { ...won },
         });
         left[seat][suit] = left[seat][suit].replace(rank, "");
         played[seat].push(suit + rank);
@@ -159,9 +166,7 @@ export function buildReplay(b: ReplayBoard, hero: Seat): Replay | null {
           out[seat].push(led);
         }
       });
-      if (t.winner) {
-        won[sameSide(t.winner, declarer) ? "declarer" : "defence"]++;
-      }
+      Object.assign(won, then);
     });
   }
   return { hero, hands, contract, declarer, dummy, declaring, moments: [...calls, ...cards] };

@@ -3,8 +3,8 @@
 // before had shown; on each of them the auction goes on to its end by the systems (system.ts), all
 // four hands bidding their own cards, and the contract reached is played out double dummy. How the
 // hidden cards really lay is never used. The solver is passed in.
-import type { Contract, Seat } from "../bridge";
-import { contractText, nextSeat, parseContract, sameSide, SEATS, SUITS } from "../bridge";
+import type { End, Said, Seat } from "../bridge";
+import { contractText, endOf, nextSeat, sameSide, SEATS, SUITS } from "../bridge";
 import type { Scored } from "../score";
 import { against, contractScore, isVulnerable } from "../score";
 import type { PlaySolver } from "./dd";
@@ -59,11 +59,6 @@ export interface Sim {
   >;
 }
 
-export interface Said {
-  seat: Seat;
-  text: string;
-}
-
 /** What the system says of a call of the user, before any numbers. */
 export interface Choice {
   menu: Array<Option>;
@@ -88,12 +83,6 @@ export function choiceAt(info: Pick<Info, "calls" | "hero" | "mine">, n: number)
   return { menu, want, others, settled };
 }
 
-/** Where an auction ended; null when everybody passed. */
-export interface End {
-  contract: Contract;
-  declarer: Seat;
-}
-
 /** Bids on from `said` by the system, every seat with the hand given. */
 function playOut(said: Array<Said>, hero: Seat, hands: Record<Seat, Hand>): Array<Said> {
   const calls = [...said];
@@ -106,26 +95,6 @@ function playOut(said: Array<Said>, hero: Seat, hands: Record<Seat, Hand>): Arra
     calls.push({ seat, text: call?.call ?? "Pass" });
   }
   return calls;
-}
-
-export function endOf(calls: Array<Said>): End | null {
-  const at = calls.findIndex((_, i) => !calls.slice(i).some((c) => parseContract(c.text)));
-  const last = calls.at(at - 1);
-  const bid = at > 0 && last ? parseContract(last.text) : null;
-  if (!bid || !last) {
-    return null;
-  }
-  const doubled = calls
-    .slice(at)
-    .filter((c) => c.text !== "Pass")
-    .at(-1)?.text;
-  const declarer = calls.find(
-    (c) => sameSide(c.seat, last.seat) && parseContract(c.text)?.strain === bid.strain,
-  );
-  return {
-    contract: { ...bid, doubled: doubled === "X" || doubled === "XX" ? doubled : "" },
-    declarer: declarer?.seat ?? last.seat,
-  };
 }
 
 /** A point of an auction where the user is to call, as far as they know. */

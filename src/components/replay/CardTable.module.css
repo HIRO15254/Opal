@@ -4,6 +4,7 @@
   grid-template:
     "top top top" auto
     "left center right" minmax(150px, auto)
+    "score score score" auto
     "bottom bottom bottom" auto / minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
   align-content: space-evenly;
   gap: 14px 10px;
@@ -30,6 +31,34 @@
   grid-area: center;
   display: grid;
   place-items: center;
+}
+
+/* Where the board stands: the contract, and the tricks of each side. */
+.score {
+  grid-area: score;
+  display: flex;
+  justify-content: center;
+  gap: 6px 28px;
+}
+/* The card chosen stands out of the hand below. */
+.table[data-play] .score {
+  margin-bottom: 6px;
+}
+.score > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.score b {
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1;
+}
+.score small {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--mantine-color-dimmed);
+  white-space: nowrap;
 }
 
 .seat {
@@ -212,7 +241,7 @@ button.card {
   display: grid;
   grid-template:
     ". t ." auto
-    "l c r" auto
+    "l . r" auto
     ". b ." auto / 1fr auto 1fr;
   gap: 4px 8px;
   place-items: center;
@@ -241,16 +270,6 @@ button.card {
   height: calc(var(--w) * 1.4);
   border-radius: 8px;
   background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
-}
-.tally {
-  display: none;
-}
-.won {
-  grid-area: c;
-  text-align: center;
-  font-size: 14px;
-  color: var(--mantine-color-dimmed);
-  white-space: nowrap;
 }
 
 /* The auction. */
@@ -304,8 +323,13 @@ button.card {
     grid-template:
       "top top top" auto
       "left center right" minmax(112px, auto)
+      "score score score" auto
       "bottom bottom bottom" auto / minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
     gap: 8px;
+  }
+  .score {
+    justify-content: space-evenly;
+    gap: 4px;
   }
   /* Between the two buttons in the corners of the table (Replay). */
   .top .name {
@@ -317,15 +341,6 @@ button.card {
       "l t r" auto
       "l b r" auto / auto auto auto;
   }
-  .won {
-    display: none;
-  }
-  .tally {
-    display: inline;
-    margin-left: 6px;
-    font-weight: 600;
-    color: var(--mantine-color-text);
-  }
   .call {
     height: 36px;
   }
@@ -335,7 +350,7 @@ button.card {
 @media (max-width: $mantine-breakpoint-md) and (max-height: 700px) {
   .table {
     gap: 4px;
-    grid-template-rows: auto minmax(96px, auto) auto;
+    grid-template-rows: auto minmax(96px, auto) auto auto;
   }
   .seat {
     gap: 5px;

@@ -29,6 +29,9 @@
   display: flex;
   gap: 8px;
 }
+.all {
+  margin-left: auto;
+}
 .panel {
   --face: var(--mantine-color-body);
   grid-area: panel;
@@ -98,10 +101,6 @@
   :root .tools button {
     min-height: 36px;
     padding-inline: 10px;
-  }
-  /* The choice between is left to the sheet of a hidden hand. */
-  .all {
-    margin-left: auto;
   }
   .rail {
     position: fixed;

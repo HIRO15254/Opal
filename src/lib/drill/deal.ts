@@ -1,12 +1,10 @@
 // Deals for a drill: dealt at random, all four hands bid by the systems (review/system.ts), and
 // dealt again until the auction and the user's hand are what the drill asks for. Pure.
-import type { Seat } from "../bridge";
-import { contractText, nextSeat, parseContract, partner, SEATS, SUITS } from "../bridge";
+import type { End, Said, Seat } from "../bridge";
+import { contractText, endOf, nextSeat, parseContract, partner, SEATS, SUITS } from "../bridge";
 import type { Hand } from "../review/info";
 import { fits } from "../review/info";
 import { ORDER } from "../review/leads";
-import type { End, Said } from "../review/sim";
-import { endOf } from "../review/sim";
 import { chooseCall, menuAt } from "../review/system";
 import type { BidSpec, LeadSpec, Spec } from "./spec";
 import { HERO, kindOf } from "./spec";

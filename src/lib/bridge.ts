@@ -117,6 +117,37 @@ export function isLegalCall(
   return bid !== null && (!standing || bidRank(bid) > bidRank(standing));
 }
 
+export interface Said {
+  seat: Seat;
+  text: string;
+}
+
+/** Where an auction ended; null when everybody passed. */
+export interface End {
+  contract: Contract;
+  declarer: Seat;
+}
+
+/** The contract the calls so far come to; null before the first bid. */
+export function endOf(calls: Array<Said>): End | null {
+  const last = calls.filter((c) => parseContract(c.text)).at(-1);
+  const bid = parseContract(last?.text);
+  if (!bid || !last) {
+    return null;
+  }
+  const doubled = calls
+    .slice(calls.indexOf(last) + 1)
+    .filter((c) => c.text !== "Pass")
+    .at(-1)?.text;
+  const declarer = calls.find(
+    (c) => sameSide(c.seat, last.seat) && parseContract(c.text)?.strain === bid.strain,
+  );
+  return {
+    contract: { ...bid, doubled: doubled === "X" || doubled === "XX" ? doubled : "" },
+    declarer: declarer?.seat ?? last.seat,
+  };
+}
+
 export type Call =
   | { kind: "bid"; level: number; strain: Strain }
   | { kind: "pass" }

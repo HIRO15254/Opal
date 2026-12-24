@@ -2,11 +2,10 @@
 // following may have said.
 import { Button, Group, SegmentedControl, Stack, Text } from "@mantine/core";
 import { useState } from "react";
-import type { Seat } from "../../lib/bridge";
+import type { Said, Seat } from "../../lib/bridge";
 import { isSeat, nextSeat } from "../../lib/bridge";
 import type { BidSpec } from "../../lib/drill/spec";
 import { HERO } from "../../lib/drill/spec";
-import type { Said } from "../../lib/review/sim";
 import { menuAt } from "../../lib/review/system";
 import { CallText } from "../cards";
 import { BiddingBox } from "./BiddingBox";
