@@ -99,6 +99,10 @@
     min-height: 36px;
     padding-inline: 10px;
   }
+  /* The choice between is left to the sheet of a hidden hand. */
+  .all {
+    margin-left: auto;
+  }
   .rail {
     position: fixed;
     inset-inline: 0;

@@ -26,17 +26,17 @@ import { describe } from "../../lib/review/info";
 import type { LabSettings } from "../../lib/review/lab";
 import { BANDS } from "../../lib/review/odds";
 import type { DecisionKey } from "../../lib/review/prompt";
-import { GRADE_LABEL, lossText, percent, UNIT_NOTE } from "../../lib/review/words";
+import { CERTAINTY, GRADE_LABEL, lossText, percent, UNIT_NOTE } from "../../lib/review/words";
 import { CardList, CardText, SuitIcon } from "../cards";
 import { GradeBadge } from "../grade";
 import { Prose } from "../Prose";
 import { Folds } from "./Folds";
+import { ClaimLine, Unseen } from "./HiddenHand";
 import { More } from "./More";
 import { gradesOfOptions, Options } from "./Options";
 import type { LabApi, LabClaim } from "./useLab";
 import { LosesWhere } from "./Why";
 
-const CERTAINTY: Record<Claim["certainty"], string> = { agreed: "約束", inferred: "推測" };
 const CERTAINTIES = [
   { value: "agreed", label: CERTAINTY.agreed },
   { value: "inferred", label: CERTAINTY.inferred },
@@ -339,14 +339,14 @@ export function Conditions({
         </Text>
       )}
       {list.map((c) => {
-        const text = describe(c.shows, goneAt(r, m, c.seat));
+        const gone = goneAt(r, m, c.seat);
         return ready ? (
           <Group key={c.id} gap="xs" wrap="nowrap" justify="space-between" align="flex-start">
             <Checkbox
               size="xs"
               label={
                 <>
-                  {c.seat}: <Prose text={text} plain />
+                  {c.seat}: <Prose text={describe(c.shows, gone)} plain />
                 </>
               }
               checked={c.on}
@@ -368,18 +368,11 @@ export function Conditions({
             <Text fz="sm" fw={650}>
               {c.seat}
             </Text>
-            <div>
-              <Text fz="sm">
-                <Prose text={text} />
-              </Text>
-              <Text fz="xs" c="dimmed">
-                {c.id}・{CERTAINTY[c.certainty]}・<Prose text={c.note} />
-                {cited.includes(c.id) && "（この判断の根拠）"}
-              </Text>
-            </div>
+            <ClaimLine claim={c} gone={gone} cited={cited.includes(c.id)} />
           </Group>
         );
       })}
+      <Unseen replay={r} moment={m} />
 
       {open && lab.status.at === "loading" && <Loader size="sm" aria-label="準備しています" />}
       {open && (lab.status.at === "error" || lab.status.at === "empty") && (

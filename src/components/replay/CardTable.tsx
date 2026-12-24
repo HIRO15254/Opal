@@ -1,17 +1,21 @@
 // The card table at one moment: the hands the user saw as cards, the hidden ones as what could
 // be told about them, and in the middle the auction or the trick.
 import { Text } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
+import { IconInfoCircle } from "@tabler/icons-react";
+import { useState } from "react";
 import type { Seat, Suit } from "../../lib/bridge";
 import { nextSeat, SUITS } from "../../lib/bridge";
 import type { CallMoment, Moment, Places, Replay } from "../../lib/replay";
-import { gist, knownAt, placesFrom, seen, suitOf } from "../../lib/replay";
+import { boundsAt, knownAt, placesFrom, seen, suitOf } from "../../lib/replay";
 import type { Grade } from "../../lib/review/grade";
+import type { Guesses } from "../../lib/review/guess";
 import type { Claim, Hand } from "../../lib/review/info";
 import type { DecisionKey } from "../../lib/review/prompt";
-import type { Odds } from "../../lib/review/odds";
 import { CallText, SuitIcon } from "../cards";
 import { GradeMark } from "../grade";
 import classes from "./CardTable.module.css";
+import { Ghost, SeatSheet } from "./HiddenHand";
 
 // Red and black apart, as players sort their cards.
 const FAN: Array<Suit> = ["S", "H", "C", "D"];
@@ -113,56 +117,6 @@ export function Rows({ hand }: { hand: Hand }) {
   );
 }
 
-/** A range in little room; `most` is as good as no upper end. */
-const span = (range: [number, number] | undefined, most: number) => {
-  if (!range) {
-    return "?";
-  }
-  const [lo, hi] = range;
-  return lo === hi ? `${lo}` : hi >= most ? `${lo}+` : `${lo}–${hi}`;
-};
-
-/**
- * A hidden hand, always in the same frame: as estimated, or the ranges known so far where there
- * is no estimate.
- */
-function Ghost({
-  seat,
-  estimate,
-  claims,
-}: {
-  seat: Seat;
-  estimate: Odds | null;
-  claims: Array<Claim>;
-}) {
-  const likely = estimate?.seats.find((s) => s.seat === seat);
-  const known = gist(claims);
-  return (
-    <div className={classes.ghost}>
-      <span>
-        HCP <strong>{span(likely?.hcp ?? known.hcp, 37)}</strong>
-      </span>
-      <span className={classes.lengths}>
-        {SUITS.map((u) => {
-          const l = likely?.lengths.find((x) => x.suit === u);
-          return (
-            <span
-              key={u}
-              className={classes.length}
-              title={l && `${l.length}枚の見込み ${Math.round(l.chance * 100)}%`}
-            >
-              <SuitIcon suit={u} />
-              <b style={l && { opacity: 0.35 + 0.65 * l.chance }}>
-                {l ? l.length : span(known.length?.[u], 10)}
-              </b>
-            </span>
-          );
-        })}
-      </span>
-    </div>
-  );
-}
-
 const short = (text: string) => (text === "Pass" ? "P" : text);
 
 function Auction({
@@ -219,7 +173,9 @@ export function CardTable({
   replay: r,
   moment: m,
   open,
-  estimate,
+  guesses,
+  now,
+  onNow,
   claims,
   marks,
   hideChoice,
@@ -231,8 +187,11 @@ export function CardTable({
   moment: Moment | null;
   /** Show the hidden hands. */
   open: boolean;
-  /** The odds of the user's latest decision, for the hidden hands. */
-  estimate: Odds | null;
+  /** How the hidden hands probably looked; null while the user is to think for themselves. */
+  guesses: Promise<Guesses> | null;
+  /** Hidden hands as what is left of them, not as dealt. */
+  now: boolean;
+  onNow: (now: boolean) => void;
   claims: Array<Claim>;
   marks: Map<string, Grade> | null;
   /** The user is still thinking: do not show what they chose. */
@@ -244,6 +203,11 @@ export function CardTable({
   const visible = m && !open ? seen(r, m) : PLACES.map((p) => places[p]);
   const hands = m?.kind === "card" ? m.before.hands : r.hands;
   const known = m ? knownAt(claims, r, m) : [];
+  const bounds = m ? boundsAt(r, m, claims) : null;
+  // The hidden hand asked about; kept while its sheet slides out.
+  const [asked, setAsked] = useState<Seat | null>(null);
+  const [asking, { open: ask, close: closeAsk }] = useDisclosure(false);
+  const about = asked && bounds?.get(asked);
   const trick =
     m?.kind === "card"
       ? [...m.before.trick, ...(hideChoice ? [] : [{ seat: m.seat, card: m.card }])]
@@ -263,25 +227,44 @@ export function CardTable({
         const seat = places[place];
         const turn = m?.seat === seat;
         const flat = place === "top" || place === "bottom";
+        const hidden = visible.includes(seat) ? undefined : bounds?.get(seat);
+        const name = (
+          <span className={classes.name}>
+            <b>{seat}</b>
+            {roleOf(r, seat)}
+            {place === "bottom" && m?.kind === "card" && (
+              <span className={classes.tally}>{tally}</span>
+            )}
+            {hidden && <IconInfoCircle size={14} aria-hidden />}
+          </span>
+        );
         return (
           <div
             key={place}
             className={`${classes.seat} ${classes[place]}`}
             data-turn={turn || undefined}
           >
-            <span className={classes.name}>
-              <b>{seat}</b>
-              {roleOf(r, seat)}
-              {place === "bottom" && m?.kind === "card" && (
-                <span className={classes.tally}>{tally}</span>
-              )}
-            </span>
-            {!visible.includes(seat) ? (
-              <Ghost
-                seat={seat}
-                estimate={estimate}
-                claims={known.filter((c) => c.seat === seat)}
-              />
+            {!hidden && name}
+            {hidden && m ? (
+              <button
+                type="button"
+                className={classes.hidden}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setAsked(seat);
+                  ask();
+                }}
+              >
+                {name}
+                <Ghost
+                  moment={m}
+                  seat={seat}
+                  bounds={hidden}
+                  guesses={guesses}
+                  now={now}
+                  wide={flat}
+                />
+              </button>
             ) : flat ? (
               <Fan
                 hand={hands[seat]}
@@ -296,6 +279,22 @@ export function CardTable({
           </div>
         );
       })}
+
+      {m && asked && about && (
+        <SeatSheet
+          opened={asking && !visible.includes(asked)}
+          onClose={closeAsk}
+          title={`${asked}（${roleOf(r, asked)}）の手`}
+          replay={r}
+          moment={m}
+          seat={asked}
+          bounds={about}
+          claims={known}
+          guesses={guesses}
+          now={now}
+          onNow={onNow}
+        />
+      )}
 
       <div className={classes.center}>
         {m?.kind === "card" ? (

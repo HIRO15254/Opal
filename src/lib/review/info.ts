@@ -139,16 +139,23 @@ export interface Info {
 }
 
 // "JQKA" index + 1 is a card's HCP; other ranks give 0.
-export const hcp = (ranks: string) =>
-  ranks.split("").reduce((n, r) => n + "JQKA".indexOf(r) + 1, 0);
+export function hcp(ranks: string) {
+  let n = 0;
+  for (const r of ranks) {
+    n += "JQKA".indexOf(r) + 1;
+  }
+  return n;
+}
 export const handHcp = (h: Hand) => SUITS.reduce((n, u) => n + hcp(h[u]), 0);
 export const showHand = (h: Hand) => SUITS.map((u) => `${u}:${h[u] || "-"}`).join(" ");
 
 /** Whether a hand as dealt matches a claim. */
 export function fits(h: Hand, s: Shows): boolean {
-  const points = handHcp(h);
-  if (s.hcp && (points < s.hcp[0] || points > s.hcp[1])) {
-    return false;
+  if (s.hcp) {
+    const points = handHcp(h);
+    if (points < s.hcp[0] || points > s.hcp[1]) {
+      return false;
+    }
   }
   for (const u of SUITS) {
     const range = s.length?.[u];

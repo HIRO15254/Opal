@@ -1,10 +1,13 @@
 import { boards, tournaments } from "@schema";
 import { HTTPException } from "hono/http-exception";
 import type { InferProps } from "void";
-import { defineHandler, defineHead } from "void";
+import { defer, defineHandler, defineHead } from "void";
 import { requireAuth } from "void/auth";
 import { and, asc, db, eq } from "void/db";
 import { canReview } from "../../src/lib/admin";
+import { toSeat } from "../../src/lib/bridge";
+import { buildReplay } from "../../src/lib/replay";
+import { guessBoard } from "../../src/lib/review/guess";
 import { isReviewable, markBoards, ROW_COLUMNS, rowOf } from "../../src/lib/review/journal";
 import type { DecisionKey } from "../../src/lib/review/prompt";
 import { AUTO } from "../../src/lib/review/solved";
@@ -86,6 +89,11 @@ export const loader = defineHandler(async (c) => {
           updatedAt: saved.updatedAt,
         }
       : null,
+    /** How the hidden hands probably looked, by moment: drawn while the page is on its way. */
+    guesses: defer(async () => {
+      const game = buildReplay(b, toSeat(t.heroSeat, "S"));
+      return game ? guessBoard(game, saved?.claims ?? [], b.deal) : {};
+    }),
     // Computing the odds again starts from the review's reading and odds, or from what was last
     // computed; null until the auction has been read, odds null until a review has been written.
     lab: saved

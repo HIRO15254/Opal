@@ -2,8 +2,12 @@
 import type { Unit } from "../score";
 import { amountText } from "../score";
 import type { Grade } from "./grade";
+import type { Claim } from "./info";
 import type { Severity } from "./odds";
 import type { Review } from "./prompt";
+
+/** How firmly a claim holds. */
+export const CERTAINTY: Record<Claim["certainty"], string> = { agreed: "約束", inferred: "推測" };
 
 export const GRADE_LABEL: Record<Grade, string> = {
   good: "好判断",

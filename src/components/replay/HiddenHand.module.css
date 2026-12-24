@@ -1,0 +1,56 @@
+/* What is known (情報) beside what is likely (推定): a column each at the sides of the table, a row
+   each across it. */
+.ghost {
+  display: grid;
+  grid-template-rows: repeat(6, auto);
+  grid-auto-flow: column;
+  align-items: center;
+  justify-items: center;
+  gap: 1px 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.ghost > span {
+  font-size: 11px;
+  color: var(--mantine-color-dimmed);
+}
+.ghost > b {
+  font-weight: 600;
+}
+.ghost[data-wide] {
+  grid-template-rows: none;
+  grid-template-columns: repeat(6, auto);
+  grid-auto-flow: row;
+  gap: 1px 14px;
+}
+
+.unseen {
+  display: grid;
+  gap: 2px;
+  font-size: var(--mantine-font-size-sm);
+}
+.unseen > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.unseen small {
+  margin-left: auto;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+}
+
+@media (max-width: $mantine-breakpoint-md) {
+  .ghost {
+    gap: 0 5px;
+    padding: 5px 6px;
+    font-size: 12px;
+  }
+  .ghost[data-wide] {
+    gap: 0 12px;
+  }
+}

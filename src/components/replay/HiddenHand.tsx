@@ -1,0 +1,343 @@
+// A hidden hand as the user could picture it. Two things are always told apart: what follows from
+// the bidding, the leads and the cards seen (情報), and what the drawn deals make likely (推定).
+import { Drawer, SegmentedControl, Stack, Table, Text, useMatches } from "@mantine/core";
+import type { ReactNode } from "react";
+import { Suspense, use } from "react";
+import type { Seat, Suit } from "../../lib/bridge";
+import { SUITS } from "../../lib/bridge";
+import type { Bounds, Moment, Replay } from "../../lib/replay";
+import { goneAt, suitOf, unseenAt } from "../../lib/replay";
+import type { Guesses, HandGuess } from "../../lib/review/guess";
+import type { Claim, Hand } from "../../lib/review/info";
+import { describe, hcp } from "../../lib/review/info";
+import { CERTAINTY } from "../../lib/review/words";
+import { CardList, SuitIcon } from "../cards";
+import { Prose } from "../Prose";
+import classes from "./HiddenHand.module.css";
+
+type Range = [number, number];
+
+/** Whether hidden hands are shown as dealt, or as what is left of them. */
+export function HandChoice({
+  now,
+  onChange,
+  ...rest
+}: {
+  now: boolean;
+  onChange: (now: boolean) => void;
+  disabled?: boolean;
+  fullWidth?: boolean;
+  visibleFrom?: "md";
+}) {
+  return (
+    <SegmentedControl
+      {...rest}
+      size="xs"
+      aria-label="見えない手の数え方"
+      data={[
+        { value: "dealt", label: "最初の手" },
+        { value: "now", label: "いまの手" },
+      ]}
+      value={now ? "now" : "dealt"}
+      onChange={(v) => onChange(v === "now")}
+    />
+  );
+}
+
+/** What a hand has played by a moment, to take off what it was dealt. */
+function spentBy(m: Moment, seat: Seat, now: boolean) {
+  const played = now && m.kind === "card" ? m.before.played[seat] : [];
+  return {
+    hcp: hcp(played.map((c) => c.slice(1)).join("")),
+    of: (u: Suit) => played.filter((c) => suitOf(c) === u).length,
+  };
+}
+
+const span = ([lo, hi]: Range, less: number) =>
+  lo === hi ? `${lo - less}` : `${lo - less}–${hi - less}`;
+/** A range that may have no end worth naming: `open` is as good as none. */
+const told = ([lo, hi]: Range, less: number, open: number) =>
+  hi < open ? span([lo, hi], less) : lo > less ? `${lo - less}+` : "—";
+const OPEN = { hcp: 25, length: 9 };
+
+function Likely({
+  guesses,
+  at,
+  seat,
+  children,
+}: {
+  guesses: Promise<Guesses>;
+  at: Moment["key"];
+  seat: Seat;
+  children: (guess: HandGuess) => ReactNode;
+}) {
+  const guess = use(guesses)[at]?.find((h) => h.seat === seat);
+  return guess && children(guess);
+}
+
+const cells = (text: string) => ["HCP", ...SUITS].map((k) => <b key={k}>{text}</b>);
+
+/** On the table: the ranges in little room. */
+export function Ghost({
+  moment: m,
+  seat,
+  bounds,
+  guesses,
+  now,
+  wide,
+}: {
+  moment: Moment;
+  seat: Seat;
+  bounds: Bounds;
+  /** Null while the user is to think for themselves. */
+  guesses: Promise<Guesses> | null;
+  now: boolean;
+  /** Lying across the table rather than at its side. */
+  wide: boolean;
+}) {
+  const spent = spentBy(m, seat, now);
+  return (
+    <span className={classes.ghost} data-wide={wide || undefined}>
+      <span>{now ? "いま" : "最初"}</span>
+      <span>HCP</span>
+      {SUITS.map((u) => (
+        <SuitIcon key={u} suit={u} />
+      ))}
+      <span>情報</span>
+      <b>{told(bounds.hcp, spent.hcp, OPEN.hcp)}</b>
+      {SUITS.map((u) => (
+        <b key={u}>{told(bounds.length[u], spent.of(u), OPEN.length)}</b>
+      ))}
+      <span>推定</span>
+      {guesses ? (
+        <Suspense fallback={cells("…")}>
+          <Likely guesses={guesses} at={m.key} seat={seat}>
+            {(g) => (
+              <>
+                <b>{span(g.hcp, spent.hcp)}</b>
+                {SUITS.map((u) => (
+                  <b key={u}>{span(g.length[u].range, spent.of(u))}</b>
+                ))}
+              </>
+            )}
+          </Likely>
+        </Suspense>
+      ) : (
+        cells("—")
+      )}
+    </span>
+  );
+}
+
+/** A claim with where it comes from. */
+export function ClaimLine({
+  claim: c,
+  gone,
+  cited = false,
+  children,
+}: {
+  claim: Claim;
+  /** The cards the hand cannot have held (goneAt). */
+  gone: Array<string>;
+  /** The review's reasoning rests on it. */
+  cited?: boolean;
+  /** In front of what it says. */
+  children?: ReactNode;
+}) {
+  return (
+    <div>
+      <Text fz="sm">
+        {children}
+        <Prose text={describe(c.shows, gone)} />
+      </Text>
+      <Text fz="xs" c="dimmed">
+        {c.id}・{CERTAINTY[c.certainty]}・<Prose text={c.note} />
+        {cited && "（この判断の根拠）"}
+      </Text>
+    </div>
+  );
+}
+
+const countOf = (hand: Hand) => SUITS.reduce((n, u) => n + hand[u].length, 0);
+
+/** The cards still out, by suit. `beside` says more of a suit's. */
+export function Unseen({
+  replay,
+  moment,
+  beside,
+}: {
+  replay: Replay;
+  moment: Moment;
+  beside?: (suit: Suit) => ReactNode;
+}) {
+  const hand = unseenAt(replay, moment);
+  return (
+    <div>
+      <Text fz="sm" fw={600} mb={2}>
+        まだ見えていないカード（{countOf(hand)}枚）
+      </Text>
+      <div className={classes.unseen}>
+        {SUITS.map((u) => (
+          <div key={u}>
+            <SuitIcon suit={u} />
+            <span>{hand[u].split("").join(" ") || "—"}</span>
+            <small>{beside ? beside(u) : `${hand[u].length}枚`}</small>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Everything there is to know of one hidden hand at a moment. */
+export function SeatSheet({
+  opened,
+  onClose,
+  title,
+  replay: r,
+  moment: m,
+  seat,
+  bounds,
+  claims,
+  guesses,
+  now,
+  onNow,
+}: {
+  opened: boolean;
+  onClose: () => void;
+  title: string;
+  replay: Replay;
+  moment: Moment;
+  seat: Seat;
+  bounds: Bounds;
+  /** Those known at the moment, of every hand. */
+  claims: Array<Claim>;
+  guesses: Promise<Guesses> | null;
+  now: boolean;
+  onNow: (now: boolean) => void;
+}) {
+  const look = useMatches({
+    base: { position: "bottom", size: "85%" } as const,
+    md: { position: "right", size: 440 } as const,
+  });
+  const spent = spentBy(m, seat, now);
+  const own = claims.filter((c) => c.seat === seat);
+  const played = m.kind === "card" ? m.before.played[seat] : [];
+  const out = m.kind === "card" ? m.before.out[seat] : [];
+  const gone = goneAt(r, m, seat);
+  const likely = (read: (g: HandGuess) => ReactNode) =>
+    guesses ? (
+      <Suspense fallback="…">
+        <Likely guesses={guesses} at={m.key} seat={seat}>
+          {read}
+        </Likely>
+      </Suspense>
+    ) : (
+      "—"
+    );
+  return (
+    <Drawer
+      opened={opened}
+      onClose={onClose}
+      {...look}
+      title={title}
+      styles={{
+        content: look.position === "bottom" ? { borderRadius: "16px 16px 0 0" } : {},
+        body: { paddingBottom: "calc(16px + env(safe-area-inset-bottom))" },
+      }}
+    >
+      <Stack gap="md">
+        {played.length > 0 && <HandChoice now={now} onChange={onNow} fullWidth />}
+        <div>
+          <Table fz="sm" horizontalSpacing={6} verticalSpacing={6}>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th pl={0} />
+                <Table.Th>情報</Table.Th>
+                <Table.Th>推定</Table.Th>
+                <Table.Th pr={0}>推定の内訳</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              <Table.Tr>
+                <Table.Td pl={0}>HCP</Table.Td>
+                <Table.Td fw={600}>{told(bounds.hcp, spent.hcp, OPEN.hcp)}</Table.Td>
+                <Table.Td fw={600}>{likely((g) => span(g.hcp, spent.hcp))}</Table.Td>
+                <Table.Td pr={0} />
+              </Table.Tr>
+              {SUITS.map((u) => (
+                <Table.Tr key={u}>
+                  <Table.Td pl={0}>
+                    <SuitIcon suit={u} />
+                  </Table.Td>
+                  <Table.Td fw={600}>{told(bounds.length[u], spent.of(u), OPEN.length)}</Table.Td>
+                  <Table.Td fw={600}>
+                    {likely((g) => span(g.length[u].range, spent.of(u)))}
+                  </Table.Td>
+                  <Table.Td pr={0} c="dimmed" fz="xs">
+                    {likely((g) =>
+                      g.length[u].each
+                        .slice(0, 3)
+                        .map(([n, percent]) => `${n - spent.of(u)}枚 ${percent}%`)
+                        .join("・"),
+                    )}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+          <Text fz="xs" c="dimmed" mt={6}>
+            情報は、ビッドやリードの意味と、見えたカードの枚数から言える範囲です。推定は、情報に合うディールをたくさん作って数えたもので、10回のうち8回が入る範囲です。約束は1割、推測は3割ほど外れるものとして作るので、情報の範囲から出ることもあります。
+          </Text>
+        </div>
+        {played.length > 0 && (
+          <div>
+            <Text fz="sm" fw={600} mb={2}>
+              出したカード
+            </Text>
+            <Text component="div" fz="sm">
+              <CardList cards={played} />
+              {out.length > 0 && (
+                <>
+                  {" "}
+                  {out.map((u) => (
+                    <SuitIcon key={u} suit={u} />
+                  ))}{" "}
+                  はもうない
+                </>
+              )}
+            </Text>
+          </div>
+        )}
+        <Stack gap="xs">
+          <Text fz="sm" fw={600}>
+            ビッドとリードから
+          </Text>
+          {own.length === 0 && (
+            <Text fz="sm" c="dimmed">
+              この手についての情報はまだありません。
+            </Text>
+          )}
+          {own.map((c) => (
+            <ClaimLine key={c.id} claim={c} gone={gone} />
+          ))}
+        </Stack>
+        <Unseen
+          replay={r}
+          moment={m}
+          beside={(u) =>
+            likely((g) =>
+              g.honors
+                .filter(([card]) => suitOf(card) === u)
+                .map(([card, percent]) => `${card.slice(1)} ${percent}%`)
+                .join("・"),
+            )
+          }
+        />
+        <Text fz="xs" c="dimmed" mt={-8}>
+          右の%は、{seat}がそのオナーを持っている見込みです。
+        </Text>
+      </Stack>
+    </Drawer>
+  );
+}

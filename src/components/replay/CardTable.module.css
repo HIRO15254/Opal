@@ -170,47 +170,40 @@ button.card {
   white-space: nowrap;
 }
 
-/* A hidden hand: what it probably looked like, as far as the user could tell. */
-.ghost {
+/* A hidden hand (HiddenHand): all of it opens what is known of it. */
+.hidden {
   display: grid;
   gap: 5px;
-  justify-self: start;
-  max-width: 230px;
-  padding: 10px 12px;
+  padding: 0;
+  border: 0;
   border-radius: 10px;
-  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--mantine-color-dimmed);
-  word-break: auto-phrase;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 
-  @media (max-width: $mantine-breakpoint-md) {
-    padding: 8px;
+  @mixin hover {
+    opacity: 0.75;
   }
 }
-.top .ghost {
-  justify-self: center;
+.top .hidden {
+  justify-items: center;
 }
-.ghost strong {
-  font-size: 14px;
-  color: var(--mantine-color-text);
-}
-/* As wide for a range as for a number. */
-.lengths {
-  display: grid;
-  grid-template-columns: repeat(2, 38px);
-  gap: 2px 8px;
-  justify-content: start;
-}
-.top .lengths {
-  grid-template-columns: repeat(4, 38px);
-}
-.length {
+/* The longest role is wider than a phone leaves the hand: it may reach over the middle. */
+.hidden .name {
   white-space: nowrap;
 }
-.length b {
-  margin-left: 4px;
-  color: var(--mantine-color-text);
+.right .hidden {
+  justify-items: end;
+}
+/* Takes no width of its own: the hand stays as narrow as its table. */
+.right .hidden .name {
+  width: 0;
+  justify-content: flex-end;
+}
+.right .hidden .name > * {
+  flex-shrink: 0;
 }
 
 /* The trick on the table. */

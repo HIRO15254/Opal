@@ -25,6 +25,7 @@ import { TagButton, TagsOf } from "../tags";
 import { useDds } from "../useDds";
 import { CardTable } from "./CardTable";
 import { Coach } from "./Coach";
+import { HandChoice } from "./HiddenHand";
 import { gradesOfOptions } from "./Options";
 import { Overview } from "./Overview";
 import { Rail, Steps } from "./Rail";
@@ -50,6 +51,8 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
     r.moments.some((m) => m.key === props.at) ? props.at : null,
   );
   const [open, setOpen] = useState(false);
+  // Hidden hands as what is left of them, not as dealt.
+  const [now, setNow] = useState(false);
   // Answer first: grades are held back until the user has picked a card or asked for them.
   const [thinking, setThinking] = useState(false);
   const [answers, setAnswers] = useState<Partial<Record<DecisionKey, string>>>({});
@@ -93,13 +96,10 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
   // The review's odds are kept in the order of the user's cards.
   const chosen = cards.filter((c) => c.own);
   const kept = props.lab?.odds;
-  // The hidden hands stay as they looked at the user's last decision until the next one.
-  const latest = moment?.kind === "card" ? chosen.filter((c) => c.n <= moment.n).at(-1) : undefined;
-  const estimate =
-    kept?.length === chosen.length && latest && !isPending(latest)
-      ? kept[chosen.indexOf(latest)]
+  const odds =
+    kept?.length === chosen.length && moment?.kind === "card" && moment.own && !pending
+      ? kept[chosen.indexOf(moment)]
       : null;
-  const odds = latest === moment ? estimate : null;
   const call =
     moment?.kind === "call" ? review?.bidding.find((x) => x.call === moment.n) : undefined;
   const play = moment?.kind === "card" ? review?.play.find((x) => x.card === moment.n) : undefined;
@@ -271,9 +271,18 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
                   </Button>
                 )}
                 {moment && (
+                  <Group ml="auto" visibleFrom="md">
+                    <HandChoice
+                      now={now}
+                      onChange={setNow}
+                      disabled={moment.kind === "call" || (open && !pending)}
+                    />
+                  </Group>
+                )}
+                {moment && (
                   <Button
                     size="xs"
-                    ml="auto"
+                    className={classes.all}
                     variant={open ? "filled" : "default"}
                     aria-pressed={open}
                     // The other hands would give the answer away.
@@ -289,7 +298,9 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
               replay={r}
               moment={moment}
               open={open && !pending}
-              estimate={estimate}
+              guesses={pending ? null : props.guesses}
+              now={now && moment?.kind === "card"}
+              onNow={setNow}
               claims={saved?.claims ?? []}
               marks={pending ? null : marks}
               hideChoice={pending}

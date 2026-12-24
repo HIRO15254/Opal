@@ -13,8 +13,8 @@ import {
   SUITS,
   toSeatOrNull,
 } from "./bridge";
-import type { Claim, Shows } from "./review/info";
-import { listCalls } from "./review/info";
+import type { Claim, Hand, Shows } from "./review/info";
+import { handHcp, hcp, listCalls } from "./review/info";
 import type { DecisionKey } from "./review/prompt";
 
 /** The table just before a card is played. */
@@ -201,61 +201,158 @@ export function goneAt(r: Replay, m: Moment, seat: Seat): Array<string> {
   );
 }
 
+/** The cards the user had not seen yet at a moment: the hidden hands between them. */
+export function unseenAt(r: Replay, m: Moment): Hand {
+  const visible = seen(r, m);
+  const hands = m.kind === "card" ? m.before.hands : r.hands;
+  const of = (u: Suit) =>
+    "AKQJT98765432"
+      .split("")
+      .filter((c) => SEATS.some((s) => !visible.includes(s) && hands[s][u].includes(c)))
+      .join("");
+  return { S: of("S"), H: of("H"), D: of("D"), C: of("C") };
+}
+
+type Range = [number, number];
+
 /** Where two ranges meet; the second when they do not: it was learned knowing more. */
-const both = (a: [number, number] | undefined, b: [number, number]): [number, number] => {
-  const lo = Math.max(a?.[0] ?? 0, b[0]);
-  const hi = Math.min(a?.[1] ?? 40, b[1]);
+const both = (a: Range, b: Range): Range => {
+  const lo = Math.max(a[0], b[0]);
+  const hi = Math.min(a[1], b[1]);
   return lo <= hi ? [lo, hi] : b;
 };
 
 /** What a claim says of the points or of one suit: outright, and as wide as its alternatives go. */
-function rangesIn(
-  shows: Shows,
-  of: (s: Shows) => [number, number] | undefined,
-): Array<[number, number]> {
+function rangesIn(shows: Shows, of: (s: Shows) => Range | undefined): Array<Range> {
   const own = of(shows);
   const each = (shows.either ?? []).map(of);
   const some = each.flatMap((x) => (x ? [x] : []));
   return [
     ...(own ? [own] : []),
     ...(some.length > 0 && some.length === each.length
-      ? [
-          [Math.min(...some.map((x) => x[0])), Math.max(...some.map((x) => x[1]))] satisfies [
-            number,
-            number,
-          ],
-        ]
+      ? [[Math.min(...some.map((x) => x[0])), Math.max(...some.map((x) => x[1]))] satisfies Range]
       : []),
   ];
 }
 
-/**
- * What claims about one hand come to together: the narrowest range of its points and lengths.
- * Lengths that say little (no more than five, say) are left out, except in a balanced hand.
- */
-export function gist(claims: Array<Claim>): Pick<Shows, "hcp" | "length"> {
-  let hcp: Shows["hcp"];
-  const length: NonNullable<Shows["length"]> = {};
-  for (const { shows } of claims) {
-    for (const range of rangesIn(shows, (s) => s.hcp)) {
-      hcp = both(hcp, range);
+/** The range of a hand's points and lengths as dealt. */
+export interface Bounds {
+  hcp: Range;
+  length: Record<Suit, Range>;
+}
+
+/** Narrows ranges whose values add up to `total` by one another; false when they cannot. */
+function settle(ranges: Array<Range>, total: number): boolean {
+  const lows = ranges.reduce((n, x) => n + x[0], 0);
+  const highs = ranges.reduce((n, x) => n + x[1], 0);
+  for (const x of ranges) {
+    const [lo, hi] = x;
+    x[0] = Math.max(lo, total - (highs - hi));
+    x[1] = Math.min(hi, total - (lows - lo));
+  }
+  return ranges.every((x) => x[0] <= x[1]);
+}
+
+/** Narrows the hidden hands by what they have to add up to; false when they cannot. */
+function balance(all: Array<Bounds>, cards: Record<Suit, number>, points: number): boolean {
+  // Each round can only narrow, and by whole cards: a few are enough.
+  for (let k = 0; k < 6; k++) {
+    if (
+      !SUITS.every((u) =>
+        settle(
+          all.map((b) => b.length[u]),
+          cards[u],
+        ),
+      ) ||
+      !all.every((b) => settle(Object.values(b.length), 13)) ||
+      !settle(
+        all.map((b) => b.hcp),
+        points,
+      )
+    ) {
+      return false;
     }
-    for (const u of SUITS) {
-      for (const range of rangesIn(shows, (s) => s.length?.[u])) {
-        length[u] = both(length[u], range);
+  }
+  return true;
+}
+
+/**
+ * What could be told of the hidden hands at a moment, without any guess: from the cards seen and
+ * counted, and from what the claims show. Where the claims cannot all hold, from the cards alone.
+ */
+export function boundsAt(r: Replay, m: Moment, claims: Array<Claim>): Map<Seat, Bounds> {
+  const visible = seen(r, m);
+  const seats = SEATS.filter((s) => !visible.includes(s));
+  const unseen = unseenAt(r, m);
+  const spent = (s: Seat, u: Suit) =>
+    m.kind === "card" ? m.before.played[s].filter((c) => suitOf(c) === u) : [];
+  const total = (u: Suit) => 13 - visible.reduce((n, s) => n + r.hands[s][u].length, 0);
+  const cards = { S: total("S"), H: total("H"), D: total("D"), C: total("C") };
+  const points = 40 - visible.reduce((n, s) => n + handHcp(r.hands[s]), 0);
+
+  const counted = (s: Seat): Bounds => {
+    const left = 13 - (m.kind === "card" ? m.before.played[s].length : 0);
+    const of = (u: Suit): Range => {
+      const n = spent(s, u).length;
+      const out = m.kind === "card" && m.before.out[s].includes(u);
+      return [n, out ? n : n + Math.min(left, unseen[u].length)];
+    };
+    const shown = SUITS.reduce(
+      (n, u) =>
+        n +
+        hcp(
+          spent(s, u)
+            .map((c) => c.slice(1))
+            .join(""),
+        ),
+      0,
+    );
+    return { hcp: [shown, 37], length: { S: of("S"), H: of("H"), D: of("D"), C: of("C") } };
+  };
+  const known = knownAt(claims, r, m);
+  const told = (s: Seat): Bounds => {
+    const b = counted(s);
+    // What the claims come to by themselves; the cards seen are certain and go before them.
+    const said: Bounds = {
+      hcp: [0, 37],
+      length: { S: [0, 13], H: [0, 13], D: [0, 13], C: [0, 13] },
+    };
+    const gone = goneAt(r, m, s);
+    for (const { shows } of known.filter((c) => c.seat === s)) {
+      for (const range of rangesIn(shows, (x) => x.hcp)) {
+        said.hcp = both(said.hcp, range);
+      }
+      for (const u of SUITS) {
+        const ranges = rangesIn(shows, (x) => x.length?.[u]);
+        if (shows.balanced) {
+          ranges.push([2, 5]);
+        }
+        if (shows.holding?.suit === u) {
+          const lengths = shows.holding.anyOf
+            .filter((h) => !h.split("").some((c) => gone.includes(u + c)))
+            .map((h) => h.length);
+          if (lengths.length > 0) {
+            ranges.push([Math.min(...lengths), Math.max(...lengths)]);
+          }
+        }
+        for (const range of ranges) {
+          said.length[u] = both(said.length[u], range);
+        }
       }
     }
-  }
-  const balanced = claims.some((c) => c.shows.balanced);
-  for (const u of SUITS) {
-    const range = length[u];
-    if (balanced) {
-      length[u] = both(range, [2, 5]);
-    } else if (range && range[0] < 4 && range[1] > 3) {
-      delete length[u];
+    b.hcp = both(said.hcp, b.hcp);
+    for (const u of SUITS) {
+      b.length[u] = both(said.length[u], b.length[u]);
     }
+    return b;
+  };
+
+  let all = seats.map(told);
+  if (!balance(all, cards, points)) {
+    all = seats.map(counted);
+    balance(all, cards, points);
   }
-  return { hcp, length };
+  return new Map(seats.map((s, i) => [s, all[i]]));
 }
 
 /** The four seats as they are drawn, the user's at the bottom. */

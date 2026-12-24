@@ -80,7 +80,9 @@
   `/tournaments` は「記録」（既定は全ボードを終えたものだけ。`src/lib/filters.ts` の `LISTED`）、`/tournaments/[id]` は1セッション、`/boards/[id]` はボードのリプレイ
 - `src/components/replay/`: ボードの画面。コールとカードを1手ずつの「場面」にして（`src/lib/replay.ts`）、卓・レビュー・
   ほかのカードの確率・分かっていたこと・条件を変えた再計算（`useLab.ts`）を、すべて選んだ場面に合わせて表示する。
-  `?at=card:29` / `?at=call:3` でその場面を開く
+  `?at=card:29` / `?at=call:3` でその場面を開く。見えない手（`HiddenHand.tsx`）は、「情報」（ビッド・リード・見えたカードから
+  言える範囲。`src/lib/replay.ts` の `boundsAt`）と「推定」（情報に合うディールを数えた範囲。`src/lib/review/guess.ts`）を必ず分けて出す。
+  推定は loader の `defer()` でサーバーが計算する（ブラウザでは計算しない）
 - `routes/api/`: API（Hono）。`health.ts` は疎通確認用。`import.ts` は Funbridge History Exporter（Chrome 拡張）が
   PBN を1ファイルずつ送る口で、設定画面で発行した API トークン（`Authorization: Bearer opal_…`）で認証する。
   `tokens.ts` はそのトークンの発行（ログイン中のユーザー用）。ボードの評価は2段で、
