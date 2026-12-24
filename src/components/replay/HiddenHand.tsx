@@ -132,34 +132,96 @@ export function ClaimLine({
   );
 }
 
+const RANKS = "AKQJT98765432".split("");
+/** Of the bars, in px. */
+const TALLEST = 28;
 const countOf = (hand: Hand) => SUITS.reduce((n, u) => n + hand[u].length, 0);
 
-/** The cards still out, by suit. `beside` says more of a suit's. */
+/** Every card by suit; those the user has seen, in a hand or played, are grey. */
 export function Unseen({
   replay,
   moment,
-  beside,
+  chance,
 }: {
   replay: Replay;
   moment: Moment;
-  beside?: (suit: Suit) => ReactNode;
+  /** How often the hand looked at holds a card, in percent; null where it is not counted. */
+  chance?: (card: string) => number | null;
 }) {
   const hand = unseenAt(replay, moment);
   return (
     <div>
-      <Text fz="sm" fw={600} mb={2}>
+      <Text fz="sm" fw={600}>
         まだ見えていないカード（{countOf(hand)}枚）
+      </Text>
+      <Text fz="xs" c="dimmed" mb={6}>
+        灰色は、もう見えているカードです。
       </Text>
       <div className={classes.unseen}>
         {SUITS.map((u) => (
           <div key={u}>
             <SuitIcon suit={u} />
-            <span>{hand[u].split("").join(" ") || "—"}</span>
-            <small>{beside ? beside(u) : `${hand[u].length}枚`}</small>
+            <span
+              className={classes.ranks}
+              role="img"
+              aria-label={hand[u].split("").join(" ") || "なし"}
+            >
+              {RANKS.map((rank) => (
+                <span key={rank} data-seen={!hand[u].includes(rank) || undefined}>
+                  {rank}
+                  {chance && <small>{hand[u].includes(rank) && chance(u + rank)}</small>}
+                </span>
+              ))}
+            </span>
+            <small>{hand[u].length}枚</small>
           </div>
         ))}
       </div>
     </div>
+  );
+}
+
+/** What the bars of the four suits have in common, so that they compare. */
+function scaleOf(guess: HandGuess, spent: { of: (u: Suit) => number }) {
+  const all = SUITS.flatMap((u) =>
+    guess.length[u].each.map(([n, percent]) => ({ n: n - spent.of(u), percent })),
+  );
+  const from = Math.min(...all.map((x) => x.n));
+  const to = Math.max(...all.map((x) => x.n));
+  return {
+    lengths: Array.from({ length: to - from + 1 }, (_, i) => from + i),
+    most: Math.max(...all.map((x) => x.percent)),
+  };
+}
+
+/** How often a suit has each length: the percentage over its bar, the length under it. */
+function Bars({
+  each,
+  less,
+  scale,
+}: {
+  each: HandGuess["length"][Suit]["each"];
+  less: number;
+  scale: ReturnType<typeof scaleOf>;
+}) {
+  const percents = new Map(each.map(([n, percent]) => [n - less, percent]));
+  return (
+    <span
+      className={classes.bars}
+      role="img"
+      aria-label={[...percents].map(([n, percent]) => `${n}枚 ${percent}%`).join("、")}
+    >
+      {scale.lengths.map((n) => {
+        const percent = percents.get(n);
+        return (
+          <span key={n}>
+            {percent}
+            {percent !== undefined && <i style={{ height: (percent / scale.most) * TALLEST }} />}
+            <small>{n}</small>
+          </span>
+        );
+      })}
+    </span>
   );
 }
 
@@ -237,6 +299,8 @@ export function SeatSheet({
   const out = m.kind === "card" ? m.before.out[seat] : [];
   const gone = goneAt(r, m, seat);
   const guess = guessOf(guesses, m, seat);
+  const scale = guess && scaleOf(guess, spent);
+  const chances = new Map(guess?.honors);
   const likely = (read: (g: HandGuess) => ReactNode) => (guess ? read(guess) : "—");
   return (
     <Drawer
@@ -258,14 +322,18 @@ export function SeatSheet({
                 <Table.Th pl={0} />
                 <Table.Th>情報</Table.Th>
                 <Table.Th>推定</Table.Th>
-                <Table.Th pr={0}>推定の内訳</Table.Th>
+                <Table.Th pr={0}>枚数ごとの見込み（%）</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
               <Table.Tr>
                 <Table.Td pl={0}>HCP</Table.Td>
-                <Table.Td fw={600}>{told(bounds.hcp, spent.hcp, OPEN.hcp)}</Table.Td>
-                <Table.Td fw={600}>{likely((g) => span(g.hcp, spent.hcp))}</Table.Td>
+                <Table.Td fw={600} className={classes.range}>
+                  {told(bounds.hcp, spent.hcp, OPEN.hcp)}
+                </Table.Td>
+                <Table.Td fw={600} className={classes.range}>
+                  {likely((g) => span(g.hcp, spent.hcp))}
+                </Table.Td>
                 <Table.Td pr={0} />
               </Table.Tr>
               {SUITS.map((u) => (
@@ -277,12 +345,11 @@ export function SeatSheet({
                   <Table.Td fw={600}>
                     {likely((g) => span(g.length[u].range, spent.of(u)))}
                   </Table.Td>
-                  <Table.Td pr={0} c="dimmed" fz="xs">
-                    {likely((g) =>
-                      g.length[u].each
-                        .slice(0, 3)
-                        .map(([n, percent]) => `${n - spent.of(u)}枚 ${percent}%`)
-                        .join("・"),
+                  <Table.Td pr={0}>
+                    {guess && scale ? (
+                      <Bars each={guess.length[u].each} less={spent.of(u)} scale={scale} />
+                    ) : (
+                      "—"
                     )}
                   </Table.Td>
                 </Table.Tr>
@@ -330,21 +397,12 @@ export function SeatSheet({
             <ClaimLine key={c.id} claim={c} gone={gone} />
           ))}
         </Stack>
-        <Unseen
-          replay={r}
-          moment={m}
-          beside={(u) =>
-            likely((g) =>
-              g.honors
-                .filter(([card]) => suitOf(card) === u)
-                .map(([card, percent]) => `${card.slice(1)} ${percent}%`)
-                .join("・"),
-            )
-          }
-        />
-        <Text fz="xs" c="dimmed" mt={-8}>
-          右の%は、{seat}がそのオナーを持っている見込みです。
-        </Text>
+        <Unseen replay={r} moment={m} chance={(card) => chances.get(card) ?? null} />
+        {guess && (
+          <Text fz="xs" c="dimmed" mt={-8}>
+            カードの下の数字は、{seat}がそのオナーを持っている見込み（%）です。
+          </Text>
+        )}
       </Stack>
     </Drawer>
   );

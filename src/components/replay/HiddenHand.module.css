@@ -30,17 +30,62 @@
 
 .unseen {
   display: grid;
-  gap: 2px;
+  gap: 4px;
+  max-width: 420px;
   font-size: var(--mantine-font-size-sm);
 }
 .unseen > div {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 32px;
+  align-items: baseline;
 }
 .unseen small {
-  margin-left: auto;
-  font-size: var(--mantine-font-size-xs);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--mantine-color-dimmed);
+}
+.unseen > div > small {
+  text-align: right;
+}
+.ranks {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  text-align: center;
+  font-weight: 600;
+}
+.ranks small {
+  display: block;
+  height: 13px;
+  line-height: 1.1;
+}
+.ranks [data-seen] {
+  font-weight: 400;
+  color: light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-3));
+}
+
+.range {
+  white-space: nowrap;
+}
+.bars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 30px);
+  align-items: end;
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: center;
+}
+.bars i {
+  display: block;
+  min-height: 2px;
+  margin-inline: 3px;
+  border-radius: 2px 2px 0 0;
+  background: var(--mantine-color-dimmed);
+}
+.bars small {
+  display: block;
+  border-top: 1px solid var(--mantine-color-default-border);
+  font-size: 11px;
   color: var(--mantine-color-dimmed);
 }
 

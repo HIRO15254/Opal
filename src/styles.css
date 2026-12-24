@@ -39,6 +39,14 @@ h3 {
 }
 
 /*
+ * A drawer is a Paper too, but its header and body bring their own padding, and the header would
+ * stick below the Paper's (theme.ts, set on the element) with the text showing above it.
+ */
+.mantine-Drawer-content {
+  padding: 0 !important;
+}
+
+/*
  * For fingers. Everything that is pressed is at least 44px high whatever its size elsewhere, and
  * text is typed at 16px: below that, iOS zooms the page in on every field.
  */
