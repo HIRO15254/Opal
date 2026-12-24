@@ -67,11 +67,20 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
     ...(review?.play ?? []).map((x) => [`card:${x.card}`, gradeOfCard(x)] as const),
   ]);
   const gradeOf = (key: DecisionKey) => grades.get(key) ?? null;
-  const isPending = (x: Moment) => thinking && grades.has(x.key) && answers[x.key] === undefined;
+  // Every call of the user's is asked for, also one without a grade: it shows how the auction went on.
+  const isPending = (x: Moment) =>
+    thinking && (grades.has(x.key) || (x.kind === "call" && x.own)) && answers[x.key] === undefined;
 
   const index = r.moments.findIndex((m) => m.key === at);
   const moment = index < 0 ? null : r.moments[index];
   const pending = moment !== null && isPending(moment);
+
+  // Of the calls, those from the next one still to be answered on would give it away.
+  const unanswered =
+    moment?.kind === "card"
+      ? null
+      : (r.moments.find((m) => m.kind === "call" && m.n >= (moment?.n ?? 1) && isPending(m))?.n ??
+        null);
 
   // The review's odds are kept in the order of the user's cards.
   const chosen = cards.filter((c) => c.own);
@@ -158,15 +167,17 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
   );
   const session = routeUrl("/tournaments/[id]", { params: { id: String(t.id) } });
   const deal = `ディーラー ${b.dealer}・${VULNERABLE.get(b.vulnerable) ?? b.vulnerable}`;
-  const result = mark?.played ? (
-    <>
-      <PlayedText contract={b.contract} declarer={b.declarer} tricks={b.tricks} />
-      {"\u2002"}
-      {scoreText(scoring, mark.score)}
-    </>
-  ) : (
-    "未プレイ"
-  );
+  // The contract, too, says how the auction went on.
+  const result =
+    unanswered !== null ? null : mark?.played ? (
+      <>
+        <PlayedText contract={b.contract} declarer={b.declarer} tricks={b.tricks} />
+        {"\u2002"}
+        {scoreText(scoring, mark.score)}
+      </>
+    ) : (
+      "未プレイ"
+    );
   return (
     <TagsOf value={props.tagging}>
       <ProseOf value={{ claims: saved?.claims ?? [], cards, onGo: go }}>
@@ -274,6 +285,7 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
               claims={saved?.claims ?? []}
               marks={pending ? null : marks}
               hideChoice={pending}
+              unanswered={unanswered}
               onPick={pending && at ? (card) => reveal(at, card) : null}
               onGo={go}
             />
@@ -327,7 +339,14 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
 
           {r.moments.length > 0 && (
             <Paper className={classes.rail} px="sm" py={8}>
-              <Rail replay={r} at={at} gradeOf={gradeOf} isPending={isPending} onGo={go} />
+              <Rail
+                replay={r}
+                at={at}
+                gradeOf={gradeOf}
+                isPending={isPending}
+                unanswered={unanswered}
+                onGo={go}
+              />
               <Steps
                 first={index < 0}
                 last={index === r.moments.length - 1}

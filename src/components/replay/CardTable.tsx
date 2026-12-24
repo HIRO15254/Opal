@@ -121,11 +121,13 @@ const short = (text: string) => (text === "Pass" ? "P" : text);
 
 function Auction({
   calls,
+  unanswered,
   places,
   at,
   onGo,
 }: {
   calls: Array<CallMoment>;
+  unanswered: number | null;
   places: Places;
   at: Moment | null;
   onGo: (key: DecisionKey) => void;
@@ -144,19 +146,22 @@ function Auction({
       {columns.map((s) => (
         <b key={s}>{s}</b>
       ))}
-      {calls.map((c, i) => (
+      {calls.slice(0, unanswered ?? undefined).map((c, i) => (
         <button
           key={c.key}
           type="button"
           className={classes.call}
           style={i === 0 ? { gridColumnStart: skip + 1 } : undefined}
           data-own={c.own || undefined}
-          data-bid={/^[1-7]/.test(c.text) || undefined}
+          data-bid={(c.n !== unanswered && /^[1-7]/.test(c.text)) || undefined}
           data-later={(at?.kind === "call" && c.n > at.n) || undefined}
           aria-current={at?.key === c.key ? "step" : undefined}
+          aria-label={c.n === unanswered ? "あなたのコール（未回答）" : undefined}
           onClick={() => onGo(c.key)}
         >
-          {c.text === "Pass" || c.text === "X" || c.text === "XX" ? (
+          {c.n === unanswered ? (
+            "?"
+          ) : c.text === "Pass" || c.text === "X" || c.text === "XX" ? (
             short(c.text)
           ) : (
             <CallText text={c.text} bare />
@@ -184,33 +189,23 @@ function Standing({ calls }: { calls: Array<CallMoment> }) {
   );
 }
 
-/** What a side is still to take for its goal; nothing once the other side has reached its own. */
-const says = (left: number, other: number, goal: string) =>
-  left <= 0 ? `${goal}確定` : other <= 0 ? "" : `あと${left}で${goal}`;
-
-/** The contract, and the tricks each side has with what it still needs. */
+/** The contract, and the tricks each side has. */
 function Score({ replay: r, won }: { replay: Replay; won: CardMoment["won"] }) {
   if (!r.contract) {
     return null;
   }
-  const target = r.contract.level + 6;
-  const makes = target - won.declarer;
-  const sets = 14 - target - won.defence;
-  const declarer = { ours: r.declaring, tricks: won.declarer, says: says(makes, sets, "メイク") };
-  const defence = { ours: !r.declaring, tricks: won.defence, says: says(sets, makes, "ダウン") };
+  const [ours, theirs] = r.declaring ? [won.declarer, won.defence] : [won.defence, won.declarer];
   return (
     <div className={classes.score}>
       <PlayedText contract={contractText(r.contract)} declarer={r.declarer} />
-      {(r.declaring ? [declarer, defence] : [defence, declarer]).map((s) => (
-        <span key={s.ours ? "ours" : "theirs"}>
-          <b>{s.tricks}</b>
-          <small>
-            {s.ours ? "自分側" : "相手側"}のトリック
-            <br />
-            {s.says}
-          </small>
-        </span>
-      ))}
+      <span>
+        <small>自分側のトリック</small>
+        <b>{ours}</b>
+      </span>
+      <span>
+        <small>相手側のトリック</small>
+        <b>{theirs}</b>
+      </span>
     </div>
   );
 }
@@ -226,6 +221,7 @@ export function CardTable({
   claims,
   marks,
   hideChoice,
+  unanswered,
   onPick,
   onGo,
 }: {
@@ -242,6 +238,8 @@ export function CardTable({
   marks: Map<string, Grade> | null;
   /** The user is still thinking: do not show what they chose. */
   hideChoice: boolean;
+  /** The next call the user is to find first: it and those after it stay out of sight. */
+  unanswered: number | null;
   onPick: ((card: string) => void) | null;
   onGo: (key: DecisionKey) => void;
 }) {
@@ -250,6 +248,12 @@ export function CardTable({
   const hands = m?.kind === "card" ? m.before.hands : r.hands;
   const known = m ? knownAt(claims, r, m) : [];
   const bounds = m ? boundsAt(r, m, claims) : null;
+  // Nobody declares before the auction is over, and who will is not told while a call is asked for.
+  const role = (seat: Seat) =>
+    roleOf(
+      m?.kind === "call" || unanswered !== null ? { ...r, declarer: null, dummy: null } : r,
+      seat,
+    );
   // The hidden hand asked about; kept while its sheet slides out.
   const [asked, setAsked] = useState<Seat | null>(null);
   const [asking, { open: ask, close: closeAsk }] = useDisclosure(false);
@@ -270,7 +274,7 @@ export function CardTable({
         const name = (
           <span className={classes.name}>
             <b>{seat}</b>
-            {roleOf(r, seat)}
+            {role(seat)}
             {hidden && <IconInfoCircle size={14} aria-hidden />}
           </span>
         );
@@ -313,7 +317,7 @@ export function CardTable({
         <SeatSheet
           opened={asking && !visible.includes(asked)}
           onClose={closeAsk}
-          title={`${asked}（${roleOf(r, asked)}）の手`}
+          title={`${asked}（${role(asked)}）の手`}
           replay={r}
           moment={m}
           seat={asked}
@@ -345,7 +349,7 @@ export function CardTable({
             })}
           </div>
         ) : (
-          <Auction calls={calls} places={places} at={m} onGo={onGo} />
+          <Auction calls={calls} unanswered={unanswered} places={places} at={m} onGo={onGo} />
         )}
       </div>
 

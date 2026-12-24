@@ -39,7 +39,13 @@ function Item({
       data-key={m.key}
       data-quiet={(!m.own && !current) || undefined}
       aria-current={current ? "step" : undefined}
-      aria-label={!m.own && m.kind === "card" ? `カード${m.n} ${m.seat}` : undefined}
+      aria-label={
+        pending
+          ? `${m.kind === "card" ? "カード" : "コール"}${m.n}（未回答）`
+          : !m.own && m.kind === "card"
+            ? `カード${m.n} ${m.seat}`
+            : undefined
+      }
       onClick={() => onGo(m.key)}
     >
       {pending ? (
@@ -47,7 +53,7 @@ function Item({
       ) : (
         grade && STANDS_OUT.has(grade) && <GradeMark grade={grade} />
       )}
-      {m.kind === "call" ? (
+      {m.kind === "call" && pending ? null : m.kind === "call" ? (
         m.text === "Pass" ? (
           "P"
         ) : m.text === "X" || m.text === "XX" ? (
@@ -69,12 +75,15 @@ export function Rail({
   at,
   gradeOf,
   isPending,
+  unanswered,
   onGo,
 }: {
   replay: Replay;
   at: DecisionKey | null;
   gradeOf: (key: DecisionKey) => Grade | null;
   isPending: (m: Moment) => boolean;
+  /** The next call the user is to find first: those after it stay out of sight. */
+  unanswered: number | null;
   /** Null for the board as a whole. */
   onGo: (key: DecisionKey | null) => void;
 }) {
@@ -92,7 +101,7 @@ export function Rail({
     }
   }, [at]);
 
-  const calls = r.moments.filter((m) => m.kind === "call");
+  const calls = r.moments.filter((m) => m.kind === "call").slice(0, unanswered ?? undefined);
   const cards = r.moments.flatMap((m) => (m.kind === "card" ? [m] : []));
   const tricks = [...new Set(cards.map((c) => c.trick))].map((t) =>
     cards.filter((c) => c.trick === t),
