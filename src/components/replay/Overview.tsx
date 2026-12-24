@@ -334,7 +334,6 @@ export function Overview({
   scoring,
   unit,
   double,
-  hideGrades,
   computing,
   onGo,
 }: {
@@ -356,28 +355,12 @@ export function Overview({
   unit: Unit;
   /** Null until it is computed. */
   double: Double | null;
-  /** The user wants to answer first: do not give the decisions away. */
-  hideGrades: boolean;
   /** Boards are being computed. */
   computing: boolean;
   onGo: (key: DecisionKey) => void;
 }) {
   const review = saved?.review ?? null;
   const [open, setOpen] = useState<Array<string>>(review ? [] : ["field"]);
-  const first = replay.moments.find((m) => m.own);
-  if (review && hideGrades) {
-    return (
-      <Stack align="flex-start">
-        <Title order={2} fz="xl">
-          もう一度、最初から考えます
-        </Title>
-        <Text fz="sm" c="dimmed">
-          あなたの番でカードを選ぶと、評価と理由が出ます。
-        </Text>
-        {first && <Button onClick={() => onGo(first.key)}>はじめる</Button>}
-      </Stack>
-    );
-  }
   const grades = review ? gradesOf(review) : [];
   const cites = review ? citedIn(review) : new Set<string>();
   const levels = review && levelsOf(review.play, replay.declaring, unit);

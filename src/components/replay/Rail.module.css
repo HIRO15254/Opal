@@ -1,8 +1,13 @@
 .rail {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-template-columns: auto;
+  grid-auto-columns: minmax(0, 1fr);
   align-items: end;
   gap: 4px;
+}
+.track:first-child {
+  grid-column: 1 / -1;
 }
 .track {
   display: flex;

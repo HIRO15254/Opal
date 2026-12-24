@@ -1,6 +1,16 @@
 // One board, moment by moment. Everything on screen follows the moment picked: the table as the
 // user saw it, the review of that decision, the odds of the other cards and what they rest on.
-import { ActionIcon, Anchor, Button, Drawer, Group, Paper, Text, Title } from "@mantine/core";
+import {
+  ActionIcon,
+  Anchor,
+  Button,
+  Drawer,
+  Group,
+  Paper,
+  SegmentedControl,
+  Text,
+  Title,
+} from "@mantine/core";
 import { useDisclosure, useHotkeys } from "@mantine/hooks";
 import { IconCalendar, IconChevronLeft, IconLayoutGrid } from "@tabler/icons-react";
 import { Link } from "@void/react";
@@ -9,7 +19,7 @@ import { routeUrl } from "void/routes";
 import type { Props } from "../../../pages/boards/[id].server";
 import { parseContractGroups, toSeat } from "../../lib/bridge";
 import { dayText, scoreText, toScoring, tournamentName } from "../../lib/format";
-import type { Moment, Replay as Game } from "../../lib/replay";
+import type { Moment, Replay as Game, View } from "../../lib/replay";
 import type { Grade } from "../../lib/review/grade";
 import { DOUBTFUL_GRADES, gradeOfCall, gradeOfCard } from "../../lib/review/grade";
 import type { DecisionKey } from "../../lib/review/prompt";
@@ -37,24 +47,36 @@ const VULNERABLE = new Map([
   ["Both", "両方バル"],
 ]);
 
+const VIEWS: Array<{ value: View; label: string }> = [
+  { value: "review", label: "レビュー" },
+  { value: "replay", label: "リプレイ" },
+];
+
 export function Replay({ game: r, ...props }: Props & { game: Game }) {
   const { board: b, tournament: t, saved, figures, siblings, allowed, reviewable } = props;
   const scoring = toScoring(t.scoring);
   const hero = toSeat(t.heroSeat, "S");
   const review = saved?.review ?? null;
 
+  const [view, setView] = useState<View>(r.moments.length > 0 ? props.view : "review");
+  // Null for the board as a whole, which only the review has.
   const [at, setAt] = useState<DecisionKey | null>(() =>
-    r.moments.some((m) => m.key === props.at) ? props.at : null,
+    r.moments.some((m) => m.key === props.at)
+      ? props.at
+      : view === "replay"
+        ? r.moments[0].key
+        : null,
   );
   const [open, setOpen] = useState(false);
   // Answer first: grades are held back until the user has picked a card or asked for them.
-  const [thinking, setThinking] = useState(false);
+  const [quiz, setQuiz] = useState(false);
+  const thinking = view === "replay" && quiz;
   const [answers, setAnswers] = useState<Partial<Record<DecisionKey, string>>>({});
 
   // The boards of the session, on a narrow screen.
   const [picking, { open: pick, close: closePick }] = useDisclosure(false);
-  // The details open beside a moment; the other cards are what one looks at first.
-  const [folds, setFolds] = useState(["options"]);
+  // The details open beside a moment: what one looks at first.
+  const [folds, setFolds] = useState({ review: ["options"], replay: ["options", "known"] });
 
   const run = useReviewRun(b.id);
   const left = useChecks();
@@ -66,7 +88,10 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
     ),
     ...(review?.play ?? []).map((x) => [`card:${x.card}`, gradeOfCard(x)] as const),
   ]);
-  const gradeOf = (key: DecisionKey) => grades.get(key) ?? null;
+  // A replay says nothing of the decisions, but for those the user has answered.
+  const isShown = (key: DecisionKey) =>
+    view === "review" || (thinking && answers[key] !== undefined);
+  const gradeOf = (key: DecisionKey) => (isShown(key) && grades.get(key)) || null;
   // Every call of the user's is asked for, also one without a grade: it shows how the auction went on.
   const isPending = (x: Moment) =>
     thinking && (grades.has(x.key) || (x.kind === "call" && x.own)) && answers[x.key] === undefined;
@@ -74,24 +99,25 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
   const index = r.moments.findIndex((m) => m.key === at);
   const moment = index < 0 ? null : r.moments[index];
   const pending = moment !== null && isPending(moment);
+  const shown = at !== null && isShown(at);
 
   // Of the calls, those from the next one still to be answered on would give it away.
   const unanswered =
-    moment?.kind === "card"
-      ? null
-      : (r.moments.find((m) => m.kind === "call" && m.n >= (moment?.n ?? 1) && isPending(m))?.n ??
-        null);
+    moment?.kind === "call"
+      ? (r.moments.find((m) => m.kind === "call" && m.n >= moment.n && isPending(m))?.n ?? null)
+      : null;
 
   // The review's odds are kept in the order of the user's cards.
   const chosen = cards.filter((c) => c.own);
   const kept = saved?.odds;
   const odds =
-    kept?.length === chosen.length && moment?.kind === "card" && moment.own && !pending
+    kept?.length === chosen.length && moment?.kind === "card" && moment.own && shown
       ? kept[chosen.indexOf(moment)]
       : null;
   const call =
-    moment?.kind === "call" ? review?.bidding.find((x) => x.call === moment.n) : undefined;
-  const play = moment?.kind === "card" ? review?.play.find((x) => x.card === moment.n) : undefined;
+    shown && moment?.kind === "call" ? review?.bidding.find((x) => x.call === moment.n) : undefined;
+  const play =
+    shown && moment?.kind === "card" ? review?.play.find((x) => x.card === moment.n) : undefined;
   const grade = at && gradeOf(at);
 
   // How every card in hand would have been graded; without the odds, what the review names.
@@ -113,27 +139,52 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
     }
   }, [at]);
 
-  const go = (key: DecisionKey | null) => {
+  const show = (key: DecisionKey | null, on: View) => {
     setAt(key);
+    setView(on);
     // A link to the moment, without loading the page again.
-    window.history.replaceState(window.history.state, "", boardHref(b.id, key ?? undefined));
+    window.history.replaceState(window.history.state, "", boardHref(b.id, key, on));
     if (!key) {
       window.scrollTo({ top: 0 });
     }
   };
+  const go = (key: DecisionKey | null) => show(key, view);
+
+  const own = r.moments.filter((m) => m.own);
+  const decisions = grades.size > 0 ? r.moments.filter((m) => grades.has(m.key)) : own;
+  const turnTo = (on: View) =>
+    show(
+      on === "replay" ? (at ?? r.moments[0].key) : moment && decisions.includes(moment) ? at : null,
+      on,
+    );
+
+  const after = (list: Array<Moment>) => list.find((m) => r.moments.indexOf(m) > index);
+  const prior = (list: Array<Moment>) => list.filter((m) => r.moments.indexOf(m) < index).at(-1);
+  // One by one: the decisions of a review, every call and card of a replay.
+  const track = view === "review" ? decisions : r.moments;
   const step = (by: 1 | -1) => {
-    const next = r.moments[index + by];
+    const next = by > 0 ? after(track) : prior(track);
     if (next) {
       go(next.key);
-    } else if (by < 0) {
+    } else if (by < 0 && view === "review") {
       go(null);
     }
   };
-  // The decisions to jump between: the doubtful ones, or all while thinking or without any.
-  const doubtful = r.moments.filter((m) => DOUBTFUL_GRADES.includes(gradeOf(m.key) ?? "best"));
-  const stops = thinking || doubtful.length === 0 ? r.moments.filter((m) => m.own) : doubtful;
-  const ahead = stops.find((m) => r.moments.indexOf(m) > index);
-  const behind = stops.filter((m) => r.moments.indexOf(m) < index).at(-1);
+  // Further at once: to the doubtful decisions, to what is asked, or to the next trick.
+  const doubtful = decisions.filter((m) => DOUBTFUL_GRADES.includes(gradeOf(m.key) ?? "best"));
+  const leap: { stops: Array<Moment>; label: string } =
+    view === "review"
+      ? doubtful.length > 0
+        ? { stops: doubtful, label: "次の見直し点" }
+        : { stops: decisions, label: "次の判断" }
+      : thinking
+        ? { stops: own, label: "次の判断" }
+        : {
+            stops: cards.filter((c) => c.before.trick.length === 0),
+            label: moment?.kind === "call" ? "プレイへ" : "次のトリック",
+          };
+  const ahead = after(leap.stops);
+  const behind = prior(leap.stops);
   const reveal = (key: DecisionKey, answer: string) => setAnswers({ ...answers, [key]: answer });
 
   useHotkeys([
@@ -141,17 +192,15 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
     ["ArrowLeft", () => step(-1)],
     ["ArrowDown", () => ahead && go(ahead.key)],
     ["ArrowUp", () => behind && go(behind.key)],
-    ["Home", () => go(null)],
+    ["Home", () => go(view === "review" ? null : (r.moments[0]?.key ?? null))],
   ]);
 
   // Tricks the card gave away double dummy, for the side that played it.
   const trace = figures?.double.playTricks;
-  const before = moment?.kind === "card" ? trace?.[moment.n - 1] : undefined;
-  const after = moment?.kind === "card" ? trace?.[moment.n] : undefined;
+  const [had, has] =
+    shown && moment?.kind === "card" ? [trace?.[moment.n - 1], trace?.[moment.n]] : [];
   const drop =
-    before === undefined || after === undefined || before < 0 || after < 0 || !moment
-      ? null
-      : Math.abs(before - after);
+    had === undefined || has === undefined || had < 0 || has < 0 ? null : Math.abs(had - has);
 
   const mark = siblings.find((s) => s.id === b.id);
   const nextBoard = siblings
@@ -178,10 +227,19 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
     ) : (
       "未プレイ"
     );
+  const views = r.moments.length > 0 && (
+    <SegmentedControl
+      data={VIEWS}
+      value={view}
+      onChange={turnTo}
+      aria-label="このボードの見かた"
+      className={classes.views}
+    />
+  );
   return (
     <TagsOf value={props.tagging}>
       <ProseOf value={{ claims: saved?.claims ?? [], cards, onGo: go }}>
-        <div className={classes.replay}>
+        <div className={classes.replay} data-whole={!moment || undefined}>
           <header className={classes.bar}>
             <ActionIcon
               component={Link}
@@ -205,6 +263,7 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
             <ActionIcon variant="subtle" aria-label="ボードを選ぶ" onClick={pick}>
               <IconLayoutGrid size={22} />
             </ActionIcon>
+            {views}
           </header>
           <Drawer
             opened={picking}
@@ -222,6 +281,7 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
               hero={hero}
               scoring={t.kind === "KNOCKOUT" ? "IMP" : scoring}
               current={b.id}
+              view={view}
             />
           </Drawer>
 
@@ -240,13 +300,14 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
                 </Text>
               </Group>
             </div>
+            {views}
             <nav aria-label="このセッションのボード">
-              <BoardStrip boards={siblings} scoring={scoring} current={b.id} />
+              <BoardStrip boards={siblings} scoring={scoring} current={b.id} view={view} />
             </nav>
           </Group>
 
           <Paper className={classes.table} p={{ base: "xs", md: "md" }} ref={table}>
-            {(review ?? moment) && (
+            {view === "replay" && (
               <div className={classes.tools}>
                 {review && (
                   <Button
@@ -254,36 +315,34 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
                     variant={thinking ? "filled" : "default"}
                     aria-pressed={thinking}
                     onClick={() => {
-                      setThinking(!thinking);
+                      setQuiz(!thinking);
                       setAnswers({});
                     }}
                   >
                     先に考える
                   </Button>
                 )}
-                {moment && (
-                  <Button
-                    size="xs"
-                    className={classes.all}
-                    variant={open ? "filled" : "default"}
-                    aria-pressed={open}
-                    // The other hands would give the answer away.
-                    disabled={pending}
-                    onClick={() => setOpen(!open)}
-                  >
-                    全員の手
-                  </Button>
-                )}
+                <Button
+                  size="xs"
+                  className={classes.all}
+                  variant={open ? "filled" : "default"}
+                  aria-pressed={open}
+                  // The other hands would give the answer away.
+                  disabled={pending}
+                  onClick={() => setOpen(!open)}
+                >
+                  全員の手
+                </Button>
               </div>
             )}
             <CardTable
               replay={r}
               moment={moment}
-              open={open && !pending}
+              open={view === "replay" && open && !pending}
               guesses={pending || !figures ? null : figures.guesses}
               uncomputed={!figures}
               claims={saved?.claims ?? []}
-              marks={pending ? null : marks}
+              marks={marks}
               hideChoice={pending}
               unanswered={unanswered}
               onPick={pending && at ? (card) => reveal(at, card) : null}
@@ -316,7 +375,10 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
                   saved?.askable && allowed ? { boardId: b.id, threads: saved.threads } : null
                 }
                 dd={drop}
-                folds={{ open: folds, onChange: setFolds }}
+                folds={{
+                  open: folds[view],
+                  onChange: (value) => setFolds({ ...folds, [view]: value }),
+                }}
               />
             ) : (
               <Overview
@@ -330,7 +392,6 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
                 scoring={scoring}
                 unit={unitOf(t.scoring)}
                 double={figures?.double ?? null}
-                hideGrades={thinking}
                 computing={left > 0}
                 onGo={go}
               />
@@ -340,7 +401,14 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
           {r.moments.length > 0 && (
             <Paper className={classes.rail} px="sm" py={8}>
               <Rail
-                replay={r}
+                // Another set of moments, to be scrolled to the present one anew.
+                key={view}
+                moments={
+                  view === "review"
+                    ? r.moments.filter((m) => m === moment || decisions.includes(m))
+                    : r.moments
+                }
+                whole={view === "review"}
                 at={at}
                 gradeOf={gradeOf}
                 isPending={isPending}
@@ -348,17 +416,15 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
                 onGo={go}
               />
               <Steps
-                first={index < 0}
-                last={index === r.moments.length - 1}
+                by={view === "review" ? "判断" : "手"}
+                first={view === "review" ? index < 0 : index === 0}
+                last={!after(track)}
                 onStep={step}
                 next={
                   ahead
-                    ? {
-                        label: stops === doubtful ? "次の見直し点" : "次の判断",
-                        go: () => go(ahead.key),
-                      }
+                    ? { label: leap.label, go: () => go(ahead.key) }
                     : nextBoard
-                      ? { label: "次のボード", go: boardHref(nextBoard.id) }
+                      ? { label: "次のボード", go: boardHref(nextBoard.id, null, view) }
                       : null
                 }
               />

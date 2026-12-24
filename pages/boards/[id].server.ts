@@ -70,6 +70,7 @@ export const loader = defineHandler(async (c) => {
     tagging,
     /** The moment to open the board at: a call or a card by its number. */
     at: at !== undefined && isKey(at) ? at : null,
+    view: c.req.query("view") === "replay" ? ("replay" as const) : ("review" as const),
     reviewable: isReviewable(b),
     /** The user may have Claude review the board. */
     allowed: canReview(user),

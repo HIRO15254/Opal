@@ -58,7 +58,9 @@
    moments and steps within the thumb's reach. */
 @media (max-width: $mantine-breakpoint-md) {
   .replay {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
     height: auto;
     padding: 0 0 calc(124px + env(safe-area-inset-bottom));
   }
@@ -69,14 +71,22 @@
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
     align-items: center;
-    height: 52px;
+    grid-template-rows: 52px;
     padding-inline: 4px;
     background: var(--mantine-color-body);
     border-bottom: 1px solid var(--mantine-color-default-border);
     line-height: 1.3;
   }
+  .views {
+    grid-column: 1 / -1;
+    margin: 0 8px 6px;
+  }
   .head {
     display: none;
+  }
+  /* What is said of the board as a whole comes before its hands. */
+  .replay[data-whole] .table {
+    order: 1;
   }
   .table,
   .panel {
@@ -86,7 +96,7 @@
   }
   .table {
     /* Where a new moment scrolls to: below the bar. */
-    scroll-margin-top: 52px;
+    scroll-margin-top: 104px;
   }
   .panel {
     background: var(--face);

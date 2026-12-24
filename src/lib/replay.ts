@@ -28,6 +28,9 @@ export interface Position {
   out: Record<Seat, Array<Suit>>;
 }
 
+/** What the board is opened for: to read what is said of the decisions, or to play it through. */
+export type View = "review" | "replay";
+
 export interface CallMoment {
   kind: "call";
   key: DecisionKey;

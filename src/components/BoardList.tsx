@@ -19,6 +19,7 @@ import type { ModelId } from "../lib/claude-models";
 import { modelLabel, reviewUsd, usdText } from "../lib/claude-models";
 import type { ScoringKind } from "../lib/format";
 import { rawText, scoreText } from "../lib/format";
+import type { View } from "../lib/replay";
 import type { Tally } from "../lib/review/grade";
 import { DOUBTFUL_GRADES } from "../lib/review/grade";
 import type { BoardMark } from "../lib/review/journal";
@@ -103,6 +104,7 @@ function Row({
   scoring,
   versus,
   current,
+  view,
   review,
 }: {
   board: BoardRow;
@@ -110,6 +112,7 @@ function Row({
   scoring: ScoringKind;
   versus: boolean;
   current: boolean;
+  view: View | undefined;
   review: ReviewIn | null;
 }) {
   const askable = b.written ? undefined : review?.pending.find((p) => p.id === b.id);
@@ -118,7 +121,7 @@ function Row({
   return (
     <li className={classes.row} aria-current={current ? "page" : undefined}>
       <Link
-        href={boardHref(b.id)}
+        href={boardHref(b.id, null, view)}
         className={classes.no}
         aria-label={`ボード${b.matchBoardNumber ?? b.boardNo}`}
       >
@@ -183,6 +186,7 @@ export function BoardList({
   scoring,
   versus = false,
   current,
+  view,
   review = null,
 }: {
   boards: Array<BoardRow>;
@@ -192,6 +196,8 @@ export function BoardList({
   versus?: boolean;
   /** The board on screen. */
   current?: number;
+  /** What the boards are opened for. */
+  view?: View;
   /** Given where boards can be reviewed from the list. */
   review?: ReviewIn | null;
 }) {
@@ -238,6 +244,7 @@ export function BoardList({
           scoring={scoring}
           versus={versus}
           current={b.id === current}
+          view={view}
           review={review}
         />
       ))}

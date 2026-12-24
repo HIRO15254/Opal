@@ -1,10 +1,10 @@
-// The board from the first call to the last card, the user's decisions standing out with their
-// grades.
+// The moments of the board to go to: from the first call to the last card, or the user's decisions
+// with their grades.
 import { Button } from "@mantine/core";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { Link } from "@void/react";
 import { useEffect, useRef } from "react";
-import type { Moment, Replay } from "../../lib/replay";
+import type { Moment } from "../../lib/replay";
 import type { Grade } from "../../lib/review/grade";
 import { DOUBTFUL_GRADES } from "../../lib/review/grade";
 import type { DecisionKey } from "../../lib/review/prompt";
@@ -71,14 +71,17 @@ function Item({
 }
 
 export function Rail({
-  replay: r,
+  moments,
+  whole,
   at,
   gradeOf,
   isPending,
   unanswered,
   onGo,
 }: {
-  replay: Replay;
+  moments: Array<Moment>;
+  /** The board as a whole can be gone to as well. */
+  whole: boolean;
   at: DecisionKey | null;
   gradeOf: (key: DecisionKey) => Grade | null;
   isPending: (m: Moment) => boolean;
@@ -101,22 +104,26 @@ export function Rail({
     }
   }, [at]);
 
-  const calls = r.moments.filter((m) => m.kind === "call").slice(0, unanswered ?? undefined);
-  const cards = r.moments.flatMap((m) => (m.kind === "card" ? [m] : []));
+  const calls = moments.filter(
+    (m) => m.kind === "call" && (unanswered === null || m.n <= unanswered),
+  );
+  const cards = moments.flatMap((m) => (m.kind === "card" ? [m] : []));
   const tricks = [...new Set(cards.map((c) => c.trick))].map((t) =>
     cards.filter((c) => c.trick === t),
   );
   return (
     <div className={classes.rail}>
-      <button
-        type="button"
-        className={classes.item}
-        data-own
-        aria-current={at === null ? "step" : undefined}
-        onClick={() => onGo(null)}
-      >
-        全体
-      </button>
+      {whole && (
+        <button
+          type="button"
+          className={classes.item}
+          data-own
+          aria-current={at === null ? "step" : undefined}
+          onClick={() => onGo(null)}
+        >
+          全体
+        </button>
+      )}
       <div className={classes.track} ref={track}>
         {[calls, ...tricks].map(
           (group) =>
@@ -140,13 +147,16 @@ export function Rail({
   );
 }
 
-/** One moment back or on, and to the next decision worth looking at or the next board. */
+/** One back or on, and further at once or to the next board. */
 export function Steps({
+  by,
   first,
   last,
   onStep,
   next,
 }: {
+  /** What one step is. */
+  by: "判断" | "手";
   /** Nothing before, nothing after. */
   first: boolean;
   last: boolean;
@@ -159,7 +169,7 @@ export function Steps({
       <Button
         variant="default"
         px="sm"
-        aria-label="1手戻る"
+        aria-label={by === "手" ? "1手戻る" : "前の判断"}
         disabled={first}
         onClick={() => onStep(-1)}
       >
@@ -168,7 +178,7 @@ export function Steps({
       <Button
         variant="default"
         px="sm"
-        aria-label="1手進む"
+        aria-label={by === "手" ? "1手進む" : "次の判断"}
         disabled={last}
         onClick={() => onStep(1)}
       >
