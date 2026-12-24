@@ -1,7 +1,6 @@
 // What each card the user could have played gives up, best first.
 import { Box, Group, Table, Text } from "@mantine/core";
-import type { Bands, Odds } from "../../lib/review/odds";
-import { BANDS } from "../../lib/review/odds";
+import type { Odds } from "../../lib/review/odds";
 import { gradeOfLoss } from "../../lib/review/grade";
 import type { Grade } from "../../lib/review/grade";
 import { lossFigure, percent } from "../../lib/review/words";
@@ -29,22 +28,17 @@ function rowsOf(options: Array<Option>): Array<{ cards: Array<string>; option: O
   return rows;
 }
 
-/** The grade of every option at the bands given. */
-export const gradesOfOptions = (odds: Odds, bands: Bands): Map<string, Grade> =>
-  new Map(
-    odds.options.map((o) => [o.card, gradeOfLoss(o.loss, o.sure, odds.unit ?? "tricks", bands)]),
-  );
+export const gradesOfOptions = (odds: Odds): Map<string, Grade> =>
+  new Map(odds.options.map((o) => [o.card, gradeOfLoss(o.loss, o.sure, odds.unit ?? "tricks")]));
 
 export function Options({
   odds,
-  bands = BANDS[odds.unit ?? "tricks"],
-  marks = gradesOfOptions(odds, bands),
+  marks,
   chosen,
   declaring,
 }: {
   odds: Odds;
-  bands?: Bands;
-  marks?: Map<string, Grade>;
+  marks: Map<string, Grade>;
   chosen: string;
   declaring: boolean;
 }) {

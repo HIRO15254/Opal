@@ -46,4 +46,16 @@ describe("サーバーのソルバー", () => {
     };
     expect(ours.SolveBoardPBN(d, -1, 3, 0)).toEqual(theirs.SolveBoardPBN(d, -1, 3, 0));
   });
+
+  it("全員のトリック数とパーも、bridge-dds と同じ答えを出す", () => {
+    const table = ours.CalcDDTablePBN({ cards: deal.remainCards });
+    expect(table).toEqual(theirs.CalcDDTablePBN({ cards: deal.remainCards }));
+    for (const dealer of [0, 1, 2, 3]) {
+      for (const vulnerable of [0, 1, 2, 3]) {
+        const par = ours.DealerPar(table, dealer, vulnerable);
+        expect(par.contracts.length).toBeGreaterThan(0);
+        expect(par).toEqual(theirs.DealerPar(table, dealer, vulnerable));
+      }
+    }
+  });
 });

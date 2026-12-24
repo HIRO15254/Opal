@@ -704,12 +704,11 @@ describe("judge", () => {
     expect(gradeOfCall({ verdict: "fine", sim })).toBe(grade);
   });
 
-  it("grades the lab's cards at the lab's bands", () => {
-    const bands = { fine: 0.3, mistake: 1.5 };
-    expect(gradeOfLoss(0, 0, "imp", bands)).toBe("best");
-    expect(gradeOfLoss(2, 1.6, "imp", bands)).toBe("mistake");
-    expect(gradeOfLoss(9, 8, "imp", bands)).toBe("blunder");
-    expect(gradeOfLoss(0.6, 0.2, "imp", bands)).toBe("close");
+  it("grades a card by what it gives up", () => {
+    expect(gradeOfLoss(0, 0, "imp")).toBe("best");
+    expect(gradeOfLoss(2, 1.6, "imp")).toBe("mistake");
+    expect(gradeOfLoss(9, 8, "imp")).toBe("blunder");
+    expect(gradeOfLoss(0.6, 0.2, "imp")).toBe("close");
   });
 
   it("judges the fixture's cards from the odds", () => {

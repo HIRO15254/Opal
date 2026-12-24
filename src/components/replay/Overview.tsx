@@ -15,7 +15,6 @@ import {
 } from "@mantine/core";
 import { IconMessagePlus } from "@tabler/icons-react";
 import { useState } from "react";
-import type { DdsResponse } from "../../lib/dds.worker";
 import type { FieldRow } from "../../lib/bridge";
 import { fieldContracts, fieldTricks, mergeField, SEATS, STRAINS } from "../../lib/bridge";
 import type { ModelId } from "../../lib/claude-models";
@@ -23,6 +22,7 @@ import { DEFAULT_MODEL, modelLabel, usdText } from "../../lib/claude-models";
 import type { ScoringKind } from "../../lib/format";
 import { rankText, rawText } from "../../lib/format";
 import type { Replay } from "../../lib/replay";
+import type { DoubleDummy as Double } from "../../lib/review/figures";
 import type { Grade } from "../../lib/review/grade";
 import {
   DOUBTFUL_GRADES,
@@ -222,11 +222,6 @@ function Field({
   );
 }
 
-export type DdState =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | ({ status: "ready" } & DdsResponse);
-
 /** The solver's "4S-EW", "3N-NS+1", "5C*-NS-2". */
 function Par({ text }: { text: string }) {
   const m = /^([1-7])(N|[SHDC])([*x]*)-(\w+)([+-]\d+)?$/.exec(text);
@@ -239,13 +234,7 @@ function Par({ text }: { text: string }) {
   );
 }
 
-function DoubleDummy({ dd }: { dd: DdState }) {
-  if (dd.status === "loading") {
-    return <Loader size="sm" aria-label="計算しています" />;
-  }
-  if (dd.status === "error") {
-    return <Alert color="red">計算できませんでした: {dd.message}</Alert>;
-  }
+function DoubleDummy({ of: dd }: { of: Double }) {
   return (
     <Stack gap="xs">
       <Table fz="sm" verticalSpacing={5}>
@@ -344,7 +333,7 @@ export function Overview({
   mine,
   scoring,
   unit,
-  dd,
+  double,
   hideGrades,
   computing,
   onGo,
@@ -365,7 +354,8 @@ export function Overview({
   scoring: ScoringKind;
   /** What the board is judged in. */
   unit: Unit;
-  dd: DdState;
+  /** Null until it is computed. */
+  double: Double | null;
   /** The user wants to answer first: do not give the decisions away. */
   hideGrades: boolean;
   /** Boards are being computed. */
@@ -448,7 +438,11 @@ export function Overview({
               <Field replay={replay} rows={field} mine={mine} scoring={scoring} review={review} />
             ),
           },
-          { value: "dd", title: "ダブルダミー", body: <DoubleDummy dd={dd} /> },
+          double !== null && {
+            value: "dd",
+            title: "ダブルダミー",
+            body: <DoubleDummy of={double} />,
+          },
           saved?.written && {
             value: "again",
             title: "レビューし直す",

@@ -1,8 +1,7 @@
 // A hidden hand as the user could picture it. Two things are always told apart: what follows from
 // the bidding, the leads and the cards seen (情報), and what the drawn deals make likely (推定).
-import { Drawer, SegmentedControl, Stack, Table, Text, useMatches } from "@mantine/core";
+import { Drawer, Group, SegmentedControl, Stack, Table, Text, useMatches } from "@mantine/core";
 import type { ReactNode } from "react";
-import { Suspense, use } from "react";
 import type { Seat, Suit } from "../../lib/bridge";
 import { SUITS } from "../../lib/bridge";
 import type { Bounds, Moment, Replay } from "../../lib/replay";
@@ -60,22 +59,8 @@ const told = ([lo, hi]: Range, less: number, open: number) =>
   hi < open ? span([lo, hi], less) : lo > less ? `${lo - less}+` : "—";
 const OPEN = { hcp: 25, length: 9 };
 
-function Likely({
-  guesses,
-  at,
-  seat,
-  children,
-}: {
-  guesses: Promise<Guesses>;
-  at: Moment["key"];
-  seat: Seat;
-  children: (guess: HandGuess) => ReactNode;
-}) {
-  const guess = use(guesses)[at]?.find((h) => h.seat === seat);
-  return guess && children(guess);
-}
-
-const cells = (text: string) => ["HCP", ...SUITS].map((k) => <b key={k}>{text}</b>);
+const guessOf = (guesses: Guesses | null, m: Moment, seat: Seat) =>
+  guesses?.[m.key]?.find((h) => h.seat === seat) ?? null;
 
 /** On the table: the ranges in little room. */
 export function Ghost({
@@ -89,13 +74,14 @@ export function Ghost({
   moment: Moment;
   seat: Seat;
   bounds: Bounds;
-  /** Null while the user is to think for themselves. */
-  guesses: Promise<Guesses> | null;
+  /** Null while the user is to think for themselves, and until they are computed. */
+  guesses: Guesses | null;
   now: boolean;
   /** Lying across the table rather than at its side. */
   wide: boolean;
 }) {
   const spent = spentBy(m, seat, now);
+  const guess = guessOf(guesses, m, seat);
   return (
     <span className={classes.ghost} data-wide={wide || undefined}>
       <span>{now ? "いま" : "最初"}</span>
@@ -109,22 +95,10 @@ export function Ghost({
         <b key={u}>{told(bounds.length[u], spent.of(u), OPEN.length)}</b>
       ))}
       <span>推定</span>
-      {guesses ? (
-        <Suspense fallback={cells("…")}>
-          <Likely guesses={guesses} at={m.key} seat={seat}>
-            {(g) => (
-              <>
-                <b>{span(g.hcp, spent.hcp)}</b>
-                {SUITS.map((u) => (
-                  <b key={u}>{span(g.length[u].range, spent.of(u))}</b>
-                ))}
-              </>
-            )}
-          </Likely>
-        </Suspense>
-      ) : (
-        cells("—")
-      )}
+      <b>{guess ? span(guess.hcp, spent.hcp) : "—"}</b>
+      {SUITS.map((u) => (
+        <b key={u}>{guess ? span(guess.length[u].range, spent.of(u)) : "—"}</b>
+      ))}
     </span>
   );
 }
@@ -189,6 +163,40 @@ export function Unseen({
   );
 }
 
+/** What was known of all the hidden hands at a moment. */
+export function Known({
+  replay: r,
+  moment: m,
+  claims,
+  cited,
+}: {
+  replay: Replay;
+  moment: Moment;
+  /** Those known at the moment. */
+  claims: Array<Claim>;
+  /** The claims the review's reasoning rests on. */
+  cited: Array<string>;
+}) {
+  return (
+    <Stack gap="sm">
+      {claims.length === 0 && (
+        <Text fz="sm" c="dimmed">
+          見えない手について、確かめられる情報はまだありません。
+        </Text>
+      )}
+      {claims.map((c) => (
+        <Group key={c.id} gap="xs" wrap="nowrap" align="flex-start">
+          <Text fz="sm" fw={650}>
+            {c.seat}
+          </Text>
+          <ClaimLine claim={c} gone={goneAt(r, m, c.seat)} cited={cited.includes(c.id)} />
+        </Group>
+      ))}
+      <Unseen replay={r} moment={m} />
+    </Stack>
+  );
+}
+
 /** Everything there is to know of one hidden hand at a moment. */
 export function SeatSheet({
   opened,
@@ -200,6 +208,7 @@ export function SeatSheet({
   bounds,
   claims,
   guesses,
+  uncomputed,
   now,
   onNow,
 }: {
@@ -212,7 +221,9 @@ export function SeatSheet({
   bounds: Bounds;
   /** Those known at the moment, of every hand. */
   claims: Array<Claim>;
-  guesses: Promise<Guesses> | null;
+  guesses: Guesses | null;
+  /** The server has not got to the guesses yet. */
+  uncomputed: boolean;
   now: boolean;
   onNow: (now: boolean) => void;
 }) {
@@ -225,16 +236,8 @@ export function SeatSheet({
   const played = m.kind === "card" ? m.before.played[seat] : [];
   const out = m.kind === "card" ? m.before.out[seat] : [];
   const gone = goneAt(r, m, seat);
-  const likely = (read: (g: HandGuess) => ReactNode) =>
-    guesses ? (
-      <Suspense fallback="…">
-        <Likely guesses={guesses} at={m.key} seat={seat}>
-          {read}
-        </Likely>
-      </Suspense>
-    ) : (
-      "—"
-    );
+  const guess = guessOf(guesses, m, seat);
+  const likely = (read: (g: HandGuess) => ReactNode) => (guess ? read(guess) : "—");
   return (
     <Drawer
       opened={opened}
@@ -286,6 +289,11 @@ export function SeatSheet({
               ))}
             </Table.Tbody>
           </Table>
+          {uncomputed && (
+            <Text fz="sm" mt={6}>
+              推定はまだ計算していません。計算が終わると、ここに出ます。
+            </Text>
+          )}
           <Text fz="xs" c="dimmed" mt={6}>
             情報は、ビッドやリードの意味と、見えたカードの枚数から言える範囲です。推定は、情報に合うディールをたくさん作って数えたもので、10回のうち8回が入る範囲です。約束は1割、推測は3割ほど外れるものとして作るので、情報の範囲から出ることもあります。
           </Text>

@@ -12,7 +12,6 @@ import { dayText, scoreText, toScoring, tournamentName } from "../../lib/format"
 import type { Moment, Replay as Game } from "../../lib/replay";
 import type { Grade } from "../../lib/review/grade";
 import { DOUBTFUL_GRADES, gradeOfCall, gradeOfCard } from "../../lib/review/grade";
-import { BANDS } from "../../lib/review/odds";
 import type { DecisionKey } from "../../lib/review/prompt";
 import { unitOf } from "../../lib/score";
 import { BoardList } from "../BoardList";
@@ -22,7 +21,6 @@ import { useChecks } from "../Checks";
 import { Fact, Facts } from "../Fact";
 import { ProseOf } from "../Prose";
 import { TagButton, TagsOf } from "../tags";
-import { useDds } from "../useDds";
 import { CardTable } from "./CardTable";
 import { Coach } from "./Coach";
 import { HandChoice } from "./HiddenHand";
@@ -30,7 +28,6 @@ import { gradesOfOptions } from "./Options";
 import { Overview } from "./Overview";
 import { Rail, Steps } from "./Rail";
 import classes from "./Replay.module.css";
-import { useLab } from "./useLab";
 import { useReviewRun } from "./useReviewRun";
 
 const VULNERABLE = new Map([
@@ -42,7 +39,7 @@ const VULNERABLE = new Map([
 ]);
 
 export function Replay({ game: r, ...props }: Props & { game: Game }) {
-  const { board: b, tournament: t, saved, siblings, allowed, reviewable } = props;
+  const { board: b, tournament: t, saved, figures, siblings, allowed, reviewable } = props;
   const scoring = toScoring(t.scoring);
   const hero = toSeat(t.heroSeat, "S");
   const review = saved?.review ?? null;
@@ -64,21 +61,7 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
 
   const run = useReviewRun(b.id);
   const left = useChecks();
-  const lab = useLab({ id: b.id, board: b, hero, scoring: t.scoring, source: props.lab });
   const cards = r.moments.flatMap((m) => (m.kind === "card" ? [m] : []));
-  const dds = useDds({
-    deal: b.deal,
-    dealer: toSeat(b.dealer, "N"),
-    vulnerable: b.vulnerable,
-    play:
-      r.contract && cards.length > 0
-        ? {
-            trump: r.contract.strain,
-            leader: cards[0].seat,
-            cards: cards.map((c) => c.card).join(""),
-          }
-        : undefined,
-  });
 
   const grades = new Map<DecisionKey, Grade>([
     ...(review?.bidding ?? []).flatMap((x) =>
@@ -95,7 +78,7 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
 
   // The review's odds are kept in the order of the user's cards.
   const chosen = cards.filter((c) => c.own);
-  const kept = props.lab?.odds;
+  const kept = saved?.odds;
   const odds =
     kept?.length === chosen.length && moment?.kind === "card" && moment.own && !pending
       ? kept[chosen.indexOf(moment)]
@@ -109,7 +92,7 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
   const marks =
     moment?.kind === "card" && play && grade
       ? (odds
-          ? gradesOfOptions(odds, BANDS[odds.unit ?? "tricks"])
+          ? gradesOfOptions(odds)
           : new Map<string, Grade>(play.indicated.map((c) => [c, "best"]))
         ).set(moment.card, grade)
       : null;
@@ -156,7 +139,7 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
   ]);
 
   // Tricks the card gave away double dummy, for the side that played it.
-  const trace = dds.status === "ready" ? dds.playTricks : null;
+  const trace = figures?.double.playTricks;
   const before = moment?.kind === "card" ? trace?.[moment.n - 1] : undefined;
   const after = moment?.kind === "card" ? trace?.[moment.n] : undefined;
   const drop =
@@ -298,7 +281,8 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
               replay={r}
               moment={moment}
               open={open && !pending}
-              guesses={pending ? null : props.guesses}
+              guesses={pending || !figures ? null : figures.guesses}
+              uncomputed={!figures}
               now={now && moment?.kind === "card"}
               onNow={setNow}
               claims={saved?.claims ?? []}
@@ -322,11 +306,9 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
                 call={call ?? null}
                 play={play ?? null}
                 grade={grade}
-                gradeOf={gradeOf}
                 odds={odds}
                 marks={marks}
                 claims={saved?.claims ?? []}
-                lab={lab}
                 pending={pending}
                 onReveal={() => reveal(at, "")}
                 onPick={(card) => reveal(at, card)}
@@ -349,7 +331,7 @@ export function Replay({ game: r, ...props }: Props & { game: Game }) {
                 mine={b}
                 scoring={scoring}
                 unit={unitOf(t.scoring)}
-                dd={dds}
+                double={figures?.double ?? null}
                 hideGrades={thinking}
                 computing={left > 0}
                 onGo={go}

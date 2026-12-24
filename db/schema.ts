@@ -3,7 +3,8 @@ import { sql } from "void/db";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "void/schema-d1";
 import type { Claim, ReadCard } from "../src/lib/review/info";
 import type { Tally } from "../src/lib/review/grade";
-import type { SavedLab } from "../src/lib/review/lab";
+import type { DoubleDummy } from "../src/lib/review/figures";
+import type { Guesses } from "../src/lib/review/guess";
 import type { Odds } from "../src/lib/review/odds";
 import type { DecisionKey, Review } from "../src/lib/review/prompt";
 import type { Solved } from "../src/lib/review/solved";
@@ -187,12 +188,8 @@ export const boardReviews = sqliteTable(
     // The sheet the review was written from, so that questions about it see what Claude saw. Null
     // where Claude has written none, and in reviews from before questions could be asked.
     sheet: text("sheet"),
-    // The odds of each decision the review was written from, in the order of the play. The review
-    // page's solver lab starts from them instead of solving again.
+    // The odds of each decision the review was written from, in the order of the play.
     odds: text("odds", { mode: "json" }).$type<Array<Odds>>(),
-    // What the solver lab holds for the board: claims switched off or added, settings and the odds
-    // last solved. Dropped with the review whenever the auction is read or the board reviewed again.
-    lab: text("lab", { mode: "json" }).$type<SavedLab>(),
     model: text("model").notNull(), // who wrote it: a Claude model, or AUTO (review/solved.ts)
     costUsd: real("cost_usd").notNull(), // estimated cost of every call made for this board
     updatedAt: text("updated_at")
@@ -200,6 +197,23 @@ export const boardReviews = sqliteTable(
       .default(sql`(datetime('now'))`),
   },
   (t) => [uniqueIndex("board_reviews_user_key_idx").on(t.userId, t.boardKey)],
+);
+
+// What the board page shows beside the review (review/figures.ts), computed with it. Also of boards
+// that cannot be reviewed, hence apart from the reviews; under the same key.
+export const boardFigures = sqliteTable(
+  "board_figures",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    boardKey: text("board_key").notNull(),
+    version: integer("version").notNull(), // the FIGURES they were computed with
+    double: text("double", { mode: "json" }).$type<DoubleDummy>().notNull(),
+    guesses: text("guesses", { mode: "json" }).$type<Guesses>().notNull(),
+  },
+  (t) => [uniqueIndex("board_figures_user_key_idx").on(t.userId, t.boardKey)],
 );
 
 // Boards waiting for their verdicts or being computed (review/backlog.ts), with what there is so

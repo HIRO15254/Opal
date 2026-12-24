@@ -13,7 +13,7 @@ import type { Claim } from "../../lib/review/info";
 import type { KnowledgeEntry } from "../../lib/review/knowledge";
 import { FRAMEWORK, ruleById, SAYC } from "../../lib/review/knowledge";
 import type { Odds } from "../../lib/review/odds";
-import type { DecisionKey, Review, Thread } from "../../lib/review/prompt";
+import type { Review, Thread } from "../../lib/review/prompt";
 import type { Sim } from "../../lib/review/sim";
 import {
   costOfCard,
@@ -29,11 +29,10 @@ import { GradeBadge } from "../grade";
 import { Prose } from "../Prose";
 import { Ask } from "./Ask";
 import { roleOf } from "./CardTable";
-import { Conditions } from "./Conditions";
 import { Folds } from "./Folds";
+import { Known } from "./HiddenHand";
 import { Options } from "./Options";
 import { ReasoningText } from "./Texts";
-import type { LabApi } from "./useLab";
 import { LosesWhere } from "./Why";
 
 type Call = Review["bidding"][number];
@@ -170,11 +169,9 @@ export function Coach({
   call,
   play,
   grade,
-  gradeOf,
   odds,
   marks,
   claims,
-  lab,
   pending,
   onReveal,
   onPick,
@@ -190,11 +187,9 @@ export function Coach({
   call: Call | null;
   play: Play | null;
   grade: Grade | null;
-  gradeOf: (key: DecisionKey) => Grade | null;
   odds: Odds | null;
   marks: Map<string, Grade> | null;
   claims: Array<Claim>;
-  lab: LabApi | null;
   /** The user is to answer first. */
   pending: boolean;
   onReveal: () => void;
@@ -223,6 +218,7 @@ export function Coach({
       : play && play.sure > 0
         ? [costOfCard(play), beside(play, r.declaring)].filter(Boolean).join("・")
         : play && doubtful && "損失はありませんが、カードの約束に反しています。";
+  const known = knownAt(claims, r, m);
   const shows = claims.filter(
     (c) => c.n === m.n && c.phase === (m.kind === "call" ? "auction" : "play"),
   );
@@ -363,17 +359,8 @@ export function Coach({
           },
           {
             value: "known",
-            title: `この時点で分かっていたこと（${knownAt(claims, r, m).length}）`,
-            body: (
-              <Conditions
-                replay={r}
-                moment={m}
-                claims={claims}
-                cited={item?.because ?? []}
-                lab={pending ? null : lab}
-                gradeOf={gradeOf}
-              />
-            ),
+            title: `この時点で分かっていたこと（${known.length}）`,
+            body: <Known replay={r} moment={m} claims={known} cited={item?.because ?? []} />,
           },
           !pending &&
             asking !== null &&

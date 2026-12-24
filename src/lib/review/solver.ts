@@ -1,8 +1,8 @@
 // The double dummy solver without its JavaScript: bridge-dds decodes its WebAssembly from text and
 // compiles it when it is loaded, which Cloudflare Workers do not allow, and its loader does not
 // start there. So the server has the same WebAssembly as a file (dds.wasm, taken from bridge-dds;
-// a test holds the two together) and calls the two functions the odds need here. Pure.
-import type { PlaySolver } from "./dd";
+// a test holds the two together) and calls the functions the app needs here. Pure.
+import type { PlaySolver, Solver } from "./dd";
 
 const INT = 4;
 const PAGE = 65_536;
@@ -11,6 +11,10 @@ const DEAL = { trump: 0, first: 4, suit: 8, rank: 20, cards: 32, size: 112 };
 const TRACE = { count: 0, cards: 4, size: 112 };
 const FUTURE = { nodes: 0, cards: 4, suit: 8, rank: 60, equals: 112, score: 164, size: 216 };
 const SOLVED = { count: 0, tricks: 4, size: 216 };
+const TABLE = { cards: 80, size: 80 };
+const PAR = { count: 0, score: 4, contracts: 8, each: 10, size: 108 };
+const STRAINS = 5;
+const HANDS = 4;
 
 type Raw = (...args: Array<number>) => number;
 type DealPbn = Parameters<PlaySolver["SolveBoardPBN"]>[0];
@@ -22,6 +26,8 @@ interface Exports {
   free: Raw;
   SolveBoardPBN: Raw;
   AnalysePlayPBN: Raw;
+  CalcDDtablePBN: Raw;
+  DealerPar: Raw;
   SetMaxThreads: Raw;
   emscripten_stack_init: Raw;
   __wasm_call_ctors: Raw;
@@ -40,7 +46,7 @@ const check = (code: number) => {
 };
 
 /** Starts the solver from its compiled WebAssembly. */
-export function startSolver(compiled: WebAssembly.Module): PlaySolver {
+export function startSolver(compiled: WebAssembly.Module): Solver {
   let memory: WebAssembly.Memory | null = null;
   const view = () => {
     if (!memory) {
@@ -83,6 +89,7 @@ export function startSolver(compiled: WebAssembly.Module): PlaySolver {
     throw new Error("dds.wasm is not the solver");
   }
   const { malloc, free, SolveBoardPBN: solve, AnalysePlayPBN: analyse } = exports;
+  const { CalcDDtablePBN: calculate, DealerPar: par } = exports;
   memory = exports.memory;
   exports.emscripten_stack_init();
   exports.__wasm_call_ctors();
@@ -98,6 +105,15 @@ export function startSolver(compiled: WebAssembly.Module): PlaySolver {
       to.setUint8(at + i, text.charCodeAt(i));
     }
     to.setUint8(at + text.length, 0);
+  };
+  /** Text that ends at its first zero, or after `most` characters. */
+  const getText = (at: number, most: number) => {
+    const from = view();
+    let text = "";
+    for (let i = 0; i < most && from.getUint8(at + i) !== 0; i++) {
+      text += String.fromCharCode(from.getUint8(at + i));
+    }
+    return text;
   };
   const setDeal = (at: number, d: DealPbn) => {
     setInt(at + DEAL.trump, d.trump);
@@ -139,6 +155,27 @@ export function startSolver(compiled: WebAssembly.Module): PlaySolver {
         setText(cards + TRACE.cards, trace.cards);
         check(analyse(at, cards, out, 0));
         return { tricks: getInts(out + SOLVED.tricks, getInt(out + SOLVED.count)) };
+      }),
+    CalcDDTablePBN: (deal) =>
+      within([TABLE.cards, TABLE.size], (at, out) => {
+        setText(at, deal.cards);
+        check(calculate(at, out));
+        return {
+          resTable: Array.from({ length: STRAINS }, (_, i) =>
+            getInts(out + INT * HANDS * i, HANDS),
+          ),
+        };
+      }),
+    DealerPar: (table, dealer, vulnerable) =>
+      within([TABLE.size, PAR.size], (at, out) => {
+        table.resTable.flat().forEach((n, i) => setInt(at + INT * i, n));
+        check(par(at, out, dealer, vulnerable));
+        return {
+          score: getInt(out + PAR.score),
+          contracts: Array.from({ length: getInt(out + PAR.count) }, (_, i) =>
+            getText(out + PAR.contracts + PAR.each * i, PAR.each),
+          ),
+        };
       }),
   };
 }

@@ -1,18 +1,21 @@
-// Server only: the boards whose verdicts are still to be computed. Importing a tournament puts its
+// Server only: the boards whose verdicts and figures (figures.ts) are still to be computed. Importing a tournament puts its
 // boards in the queue `boards` (queues/boards.ts), which computes them one by one; a cron
-// (crons/boards.ts) puts back what got lost, and every board after ENGINE was raised. Boards that
+// (crons/boards.ts) puts back what got lost, and every board after ENGINE or FIGURES was raised. Boards that
 // had verdicts and whose numbers do not hold any more are not computed here, for that is a lot of
 // CPU at once: they keep the old verdicts until `pnpm compute` (scripts/compute.ts) sends the
 // numbers from another computer (routes/api/compute).
-import { boardReviews, boards, boardWork, tournaments } from "@schema";
+import { boardFigures, boardReviews, boards, boardWork, tournaments } from "@schema";
 import { and, count, db, eq, inArray, isNotNull, lt, ne, or, sql } from "void/db";
 import { queues } from "void/queues";
+import { parseDeal } from "../bridge";
 import { serverSolver } from "./dds-server";
+import { FIGURES, figuresOf } from "./figures";
+import type { Claim } from "./info";
 import { isReviewable } from "./journal";
 import type { Solved } from "./solved";
 import { AUTO, autoReview, ENGINE, isWhole, readBoard, savedNumbers, solveBoard } from "./solved";
 import type { OwnedBoard } from "./store";
-import { boardKey, findBoard, getSaved, saveCheck } from "./store";
+import { boardKey, findBoard, getFigures, getSaved, saveCheck, saveFigures } from "./store";
 
 export interface BoardMessage {
   userId: string;
@@ -35,9 +38,11 @@ const now = sql`(datetime('now'))`;
 
 interface Waiting extends BoardMessage {
   key: string;
+  /** Its verdicts are missing, not only its figures. */
+  unjudged: boolean;
 }
 
-/** The boards without verdicts of this version, of one tournament or of everybody. */
+/** The boards without verdicts or figures of this version, of one tournament or of everybody. */
 async function findOpen(tournamentId?: number): Promise<Array<Waiting>> {
   const rows = await db
     .select({
@@ -56,14 +61,9 @@ async function findOpen(tournamentId?: number): Promise<Array<Waiting>> {
     })
     .from(boards)
     .innerJoin(tournaments, eq(boards.tournamentId, tournaments.id))
-    .where(
-      and(
-        isNotNull(boards.auction),
-        tournamentId === undefined ? undefined : eq(tournaments.id, tournamentId),
-      ),
-    )
+    .where(tournamentId === undefined ? undefined : eq(tournaments.id, tournamentId))
     .orderBy(sql`${tournaments.date} desc`, boards.boardNo);
-  const [done, keys] = await Promise.all([
+  const [done, drawn, keys] = await Promise.all([
     db
       .select({ userId: boardReviews.userId, key: boardReviews.boardKey })
       .from(boardReviews)
@@ -73,15 +73,24 @@ async function findOpen(tournamentId?: number): Promise<Array<Waiting>> {
           or(ne(boardReviews.model, AUTO), eq(boardReviews.engine, ENGINE)),
         ),
       ),
+    db
+      .select({ userId: boardFigures.userId, key: boardFigures.boardKey })
+      .from(boardFigures)
+      .where(eq(boardFigures.version, FIGURES)),
     Promise.all(rows.map((r) => boardKey(r.board, r.heroSeat))),
   ]);
-  const has = new Set(done.map((d) => d.userId + d.key));
+  const judged = new Set(done.map((d) => d.userId + d.key));
+  const shown = new Set(drawn.map((d) => d.userId + d.key));
   const open = new Map<string, Waiting>();
   rows.forEach((r, i) => {
     const id = r.userId + keys[i];
     // The same play imported twice is computed once.
-    if (!has.has(id) && !open.has(id) && isReviewable(r.board)) {
-      open.set(id, { userId: r.userId, boardId: r.boardId, key: keys[i] });
+    if (open.has(id)) {
+      return;
+    }
+    const unjudged = !judged.has(id) && isReviewable(r.board);
+    if (unjudged || (!shown.has(id) && parseDeal(r.board.deal))) {
+      open.set(id, { userId: r.userId, boardId: r.boardId, key: keys[i], unjudged });
     }
   });
   return [...open.values()];
@@ -122,7 +131,7 @@ const listWork = () =>
     .where(eq(boardWork.engine, ENGINE));
 
 /**
- * Puts every board without verdicts in the queue that is not there: a board from before this
+ * Puts every board without verdicts or figures in the queue that is not there: a board from before this
  * version, or one whose message was lost. As long as others get on, one that has not moved is
  * only waiting for its turn. Gives up those that keep failing.
  */
@@ -139,7 +148,7 @@ export async function enqueueLost(): Promise<number> {
 export async function listLeft(): Promise<Array<number>> {
   const [open, work] = await Promise.all([findOpen(), listWork()]);
   const has = new Set(work.flatMap((w) => (w.moved && w.tries < TRIES ? [w.userId + w.key] : [])));
-  return open.flatMap((w) => (has.has(w.userId + w.key) ? [] : [w.boardId]));
+  return open.flatMap((w) => (w.unjudged && !has.has(w.userId + w.key) ? [w.boardId] : []));
 }
 
 async function ownerOf(boardId: number): Promise<string | null> {
@@ -246,7 +255,20 @@ export async function numbersOf(
   return { ...read, solved, left: false };
 }
 
-/** Computes a board from the queue, or goes on with it, and saves its verdicts. */
+/** Computes the figures of a board from what is known of it, and saves them. */
+export async function drawFigures(
+  userId: string,
+  owned: OwnedBoard,
+  claims: Array<Claim>,
+): Promise<void> {
+  const { board, dealer, heroSeat, key } = owned;
+  const figures = figuresOf(serverSolver(), { ...board, dealer }, heroSeat, claims);
+  if (figures) {
+    await saveFigures(userId, key, figures);
+  }
+}
+
+/** Computes a board from the queue, or goes on with it, and saves its verdicts and figures. */
 export async function computeBoard(message: BoardMessage): Promise<void> {
   const { userId, boardId } = message;
   const owned = await findBoard(userId, boardId);
@@ -255,22 +277,26 @@ export async function computeBoard(message: BoardMessage): Promise<void> {
     return;
   }
   const { key } = owned;
-  const [saved, [work]] = await Promise.all([
+  const [saved, figures, [work]] = await Promise.all([
     getSaved(userId, key),
+    getFigures(userId, key),
     db
       .select()
       .from(boardWork)
       .where(and(eq(boardWork.userId, userId), eq(boardWork.boardKey, key))),
   ]);
-  if (saved?.review && (saved.model !== AUTO || saved.engine === ENGINE)) {
-    await drop(userId, [key]);
-    return;
-  }
   const mine = and(eq(boardWork.userId, userId), eq(boardWork.boardKey, key));
   await db
     .update(boardWork)
     .set({ tries: sql`${boardWork.tries} + 1`, updatedAt: now })
     .where(mine);
+  if (saved?.review && figures?.version !== FIGURES) {
+    await drawFigures(userId, owned, saved.claims ?? []);
+  }
+  if (saved?.review && (saved.model !== AUTO || saved.engine === ENGINE)) {
+    await drop(userId, [key]);
+    return;
+  }
   const until = Date.now() + TURN_MS;
   const begun = work?.engine === ENGINE ? work.solved : null;
   const found = await numbersOf(owned, saved, {
@@ -299,6 +325,9 @@ export async function computeBoard(message: BoardMessage): Promise<void> {
       claims: info.claims,
       odds: solved.odds,
     });
+  }
+  if (!found || found.solved) {
+    await drawFigures(userId, owned, found?.info.claims ?? []);
   }
   await drop(userId, [key]);
 }

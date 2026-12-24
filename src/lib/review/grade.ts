@@ -2,7 +2,7 @@
 // a chess engine's move classes: the verdict decides the band and the size of the loss splits it.
 // Derived from what reviews keep, so reviews written before it are graded too. Pure.
 import type { Unit } from "../score";
-import type { Bands, Verdict } from "./odds";
+import type { Verdict } from "./odds";
 import { BANDS, levelOf } from "./odds";
 import type { Review } from "./prompt";
 
@@ -29,8 +29,9 @@ export const DOUBTFUL_GRADES: ReadonlyArray<Grade> = ["blunder", "mistake", "que
 /** A mistake is a blunder once what it gives up, clear of the sampling error, is large. */
 const blunders = (sure: number, unit: Unit) => sure >= BANDS[unit].large;
 
-/** A loss alone, as the lab shows each card at its own bands. */
-export function gradeOfLoss(loss: number, sure: number, unit: Unit, bands: Bands): Grade {
+/** A loss alone, as each of the cards that could have been played is shown. */
+export function gradeOfLoss(loss: number, sure: number, unit: Unit): Grade {
+  const bands = BANDS[unit];
   const level = levelOf(sure, bands);
   if (level === 2) {
     return blunders(sure, unit) ? "blunder" : "mistake";

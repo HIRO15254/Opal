@@ -2,8 +2,7 @@
 // are gathered and their hands counted. The odds (odds.ts) shuffle until a deal fits, which takes
 // seconds where the claims hardly fit together. Here cards are exchanged between the hidden hands
 // one pair at a time (Metropolis), from one moment on to the next, so that every board takes the
-// same short time. Pure; the server runs it while the page is on its way
-// (pages/boards/[id].server.ts).
+// same short time. Pure; part of the figures of a board (figures.ts).
 import type { Seat, Suit } from "../bridge";
 import { SEATS, SUITS } from "../bridge";
 import type { Moment, Replay } from "../replay";

@@ -1,16 +1,18 @@
-// Server only: the user's boards as the review reads them, and the saved reviews and solver lab
-// state.
-import { boardReviews, boards, reviewQuestions, tournaments } from "@schema";
+// Server only: the user's boards as the review reads them, and what is saved of them: the reviews
+// and the figures beside them.
+import { boardFigures, boardReviews, boards, reviewQuestions, tournaments } from "@schema";
 import { and, asc, db, eq, isNull, or, sql } from "void/db";
 import { tallyOf } from "./grade";
+import type { Figures } from "./figures";
+import { FIGURES } from "./figures";
 import type { Claim, ReadCard, ReviewBoard } from "./info";
-import type { SavedLab } from "./lab";
 import type { Odds } from "./odds";
 import type { DecisionKey, Review, Thread } from "./prompt";
 import { AUTO, ENGINE } from "./solved";
 
 export interface OwnedBoard {
   board: ReviewBoard;
+  dealer: string;
   heroSeat: string;
   scoring: string;
   /** What the review of this board is saved under: the same play gives the same key. */
@@ -48,6 +50,7 @@ export async function findBoard(userId: string, id: number): Promise<OwnedBoard 
       contract: boards.contract,
       auction: boards.auction,
       play: boards.play,
+      dealer: boards.dealer,
       heroSeat: tournaments.heroSeat,
       scoring: tournaments.scoring,
     })
@@ -57,8 +60,8 @@ export async function findBoard(userId: string, id: number): Promise<OwnedBoard 
   if (!row) {
     return null;
   }
-  const { heroSeat, scoring, ...board } = row;
-  return { board, heroSeat, scoring, key: await boardKey(board, heroSeat) };
+  const { dealer, heroSeat, scoring, ...board } = row;
+  return { board, dealer, heroSeat, scoring, key: await boardKey(board, heroSeat) };
 }
 
 export async function getSaved(userId: string, key: string) {
@@ -88,14 +91,14 @@ export async function saveCheck(userId: string, key: string, v: Numbers): Promis
     .values({ userId, boardKey: key, costUsd: 0, ...set })
     .onConflictDoUpdate({
       target: [boardReviews.userId, boardReviews.boardKey],
-      set: { ...set, lab: null, updatedAt: now },
+      set: { ...set, updatedAt: now },
       setWhere: or(isNull(boardReviews.review), eq(boardReviews.model, AUTO)),
     });
 }
 
 /**
- * Saves Claude's review with the sheet and the odds it was written from. The lab starts again from
- * these odds; questions about an earlier review are dropped.
+ * Saves Claude's review with the sheet and the odds it was written from. Questions about an earlier
+ * review are dropped.
  */
 export async function saveReview(
   userId: string,
@@ -109,7 +112,7 @@ export async function saveReview(
     .values({ userId, boardKey: key, costUsd, ...set })
     .onConflictDoUpdate({
       target: [boardReviews.userId, boardReviews.boardKey],
-      set: { ...set, lab: null, costUsd: added(costUsd), updatedAt: now },
+      set: { ...set, costUsd: added(costUsd), updatedAt: now },
     });
   await db
     .delete(reviewQuestions)
@@ -166,26 +169,22 @@ export async function saveAnswer(
     .where(and(eq(boardReviews.userId, userId), eq(boardReviews.boardKey, key)));
 }
 
-/**
- * Saves what the solver lab holds. `since` is the row's updatedAt when the lab was opened: a row
- * read or reviewed again since is left alone. False when nothing was saved.
- */
-export async function saveLab(
-  userId: string,
-  key: string,
-  since: string,
-  lab: SavedLab,
-): Promise<boolean> {
-  const saved = await db
-    .update(boardReviews)
-    .set({ lab })
-    .where(
-      and(
-        eq(boardReviews.userId, userId),
-        eq(boardReviews.boardKey, key),
-        eq(boardReviews.updatedAt, since),
-      ),
-    )
-    .returning({ id: boardReviews.id });
-  return saved.length > 0;
+export async function getFigures(userId: string, key: string) {
+  const [row] = await db
+    .select({
+      version: boardFigures.version,
+      double: boardFigures.double,
+      guesses: boardFigures.guesses,
+    })
+    .from(boardFigures)
+    .where(and(eq(boardFigures.userId, userId), eq(boardFigures.boardKey, key)));
+  return row ?? null;
+}
+
+export async function saveFigures(userId: string, key: string, figures: Figures): Promise<void> {
+  const set = { ...figures, version: FIGURES };
+  await db
+    .insert(boardFigures)
+    .values({ userId, boardKey: key, ...set })
+    .onConflictDoUpdate({ target: [boardFigures.userId, boardFigures.boardKey], set });
 }

@@ -1,7 +1,7 @@
-import type { PlaySolver } from "./dd";
+import type { Solver } from "./dd";
 import compiled from "./dds.wasm";
 import { startSolver } from "./solver";
 
-let solver: PlaySolver | null = null;
+let solver: Solver | null = null;
 /** The solver on the server, started when it is first needed. */
-export const serverSolver = (): PlaySolver => (solver ??= startSolver(compiled));
+export const serverSolver = (): Solver => (solver ??= startSolver(compiled));

@@ -79,26 +79,30 @@
   文言は日本語。`/` は「見直す」（最近のセッションと、レビューから集めた見直したい判断・規則。`src/lib/review/journal.ts`）、
   `/tournaments` は「記録」（既定は全ボードを終えたものだけ。`src/lib/filters.ts` の `LISTED`）、`/tournaments/[id]` は1セッション、`/boards/[id]` はボードのリプレイ
 - `src/components/replay/`: ボードの画面。コールとカードを1手ずつの「場面」にして（`src/lib/replay.ts`）、卓・レビュー・
-  ほかのカードの確率・分かっていたこと・条件を変えた再計算（`useLab.ts`）を、すべて選んだ場面に合わせて表示する。
+  ほかのカードの確率・分かっていたことを、すべて選んだ場面に合わせて表示する。
   `?at=card:29` / `?at=call:3` でその場面を開く。見えない手（`HiddenHand.tsx`）は、「情報」（ビッド・リード・見えたカードから
   言える範囲。`src/lib/replay.ts` の `boundsAt`）と「推定」（情報に合うディールを数えた範囲。`src/lib/review/guess.ts`）を必ず分けて出す。
-  推定は loader の `defer()` でサーバーが計算する（ブラウザでは計算しない）
 - `routes/api/`: API（Hono）。`health.ts` は疎通確認用。`import.ts` は Funbridge History Exporter（Chrome 拡張）が
   PBN を1ファイルずつ送る口で、設定画面で発行した API トークン（`Authorization: Bearer opal_…`）で認証する。
   `tokens.ts` はそのトークンの発行（ログイン中のユーザー用）。ボードの評価は2段で、
   計算（全員・自動）と Claude の文章（管理者・頼んだときだけ）に分かれる。
+  **ボードごとに結果が決まる計算は、すべてサーバーのキューで一度だけ行って保存する。画面と loader は保存済みのものを読むだけで、
+  計算しない（ブラウザでも計算しない）。**
   計算: 取り込み（`src/lib/import.ts`）がボードをキュー `queues/boards.ts` に入れ、Worker が1ボードずつ計算して `board_reviews` に
   保存する（`src/lib/review/backlog.ts`）。重いボードは1回の上限（`void.config.ts` の `cpu_ms`、5分。Workers の有料プランが必要）を超えうるので、
   1判断ごとに `board_work` へ途中経過を残し、続きを次のメッセージに渡す。`crons/boards.ts` が15分ごとに、届かなかった分と
-  `ENGINE` を上げたあとの全ボードを入れ直す（開発サーバーでは定期実行は動かないので、起動時に表示される curl で呼ぶ）。
+  `ENGINE` か `FIGURES` を上げたあとの全ボードを入れ直す（開発サーバーでは定期実行は動かないので、起動時に表示される curl で呼ぶ）。
   Worker が計算するのは、初めてのボードと、保存済みの数字がそのまま使えるボードの判定の付け直しだけ。評価があって数字から
   計算し直すボードは、前の評価のまま残して手元に任せる（CPU の料金を使わないため）。`pnpm compute` がそれを
   `routes/api/compute/` から受け取り、全コアで計算して数字だけを返す。判定と保存はいつものキューが行う。
   管理者の API トークンを `.compute.env` に `OPAL_TOKEN=opal_…` と書いておく（`.env.*` という名前だと Void が起動しない）。練習の問題は対象外で、Worker が作り直す。
+  見えない手の推定とダブルダミー（`src/lib/review/figures.ts`。1ボード1秒ほど）は、評価のすぐあとに同じキューで計算して
+  `board_figures` に保存する。コントラクトやビッドの記録がなく評価できないボードにもある。評価だけが済んでいるボードには、
+  評価を計算し直さずにこれだけを足す。計算の中身を変えたら `FIGURES` を上げる（いつも Worker が計算し直す）。
   時間の大半はカードの確率（1ボード平均で30秒ほど、重いと2分）なので、前提（claims）が同じボードでは前の計算を引き継ぐ。
   `odds.ts`・`leads.ts`・`dds.wasm` の計算を変えたら、`ENGINE` と一緒に `solved.ts` の `ODDS_SINCE` も同じ値に上げる。
   ソルバーは `dds.wasm` を `src/lib/review/solver.ts` が直接動かす。bridge-dds 付属の読み込みコードは、開発サーバーでは動いても
-  本番の Workers では動かない。bridge-dds を上げたら `tests/solver.test.ts` が落ちるので `dds.wasm` も取り出し直す。
+  本番の Workers では動かない。bridge-dds はテストと型だけに使う。上げたら `tests/solver.test.ts` が落ちるので `dds.wasm` も取り出し直す。
   判定は `src/lib/review/solved.ts` が Claude のレビューと同じ形（`Review`、`model` は `AUTO`）で作る。規則や判定を変えたら同じ
   ファイルの `ENGINE` を上げる（Claude が書いたものは残る）。画面は `src/components/Checks.tsx` が残りを尋ね、進むと表示を更新する。
   文章: `boards/[id]/review.ts` が、保存済みの計算（なければその場で計算する）を渡して Claude に書かせ、計算だけの評価と置き換える

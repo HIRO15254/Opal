@@ -108,7 +108,7 @@ export function isOpen(d: Dealt): boolean {
 function gradeOf(j: JudgedCall, loss: number, sure: number, unit: Scored, want: boolean): Grade {
   if (j.unread) {
     // Partner cannot read it: doubtful whatever it costs.
-    const grade = gradeOfLoss(loss, sure, unit, BANDS[unit]);
+    const grade = gradeOfLoss(loss, sure, unit);
     return doubtful(grade) ? grade : "questionable";
   }
   const grade = gradeOfCall(j);

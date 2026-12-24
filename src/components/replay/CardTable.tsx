@@ -174,6 +174,7 @@ export function CardTable({
   moment: m,
   open,
   guesses,
+  uncomputed,
   now,
   onNow,
   claims,
@@ -188,7 +189,9 @@ export function CardTable({
   /** Show the hidden hands. */
   open: boolean;
   /** How the hidden hands probably looked; null while the user is to think for themselves. */
-  guesses: Promise<Guesses> | null;
+  guesses: Guesses | null;
+  /** The server has not got to the guesses yet. */
+  uncomputed: boolean;
   /** Hidden hands as what is left of them, not as dealt. */
   now: boolean;
   onNow: (now: boolean) => void;
@@ -291,6 +294,7 @@ export function CardTable({
           bounds={about}
           claims={known}
           guesses={guesses}
+          uncomputed={uncomputed}
           now={now}
           onNow={onNow}
         />

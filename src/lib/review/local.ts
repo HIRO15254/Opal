@@ -5,7 +5,7 @@ import { boardReviews, boards, reviewQuestions, tournaments } from "@schema";
 import { and, db, desc, eq, like } from "void/db";
 import type { ModelId } from "../claude-models";
 import { tournamentName } from "../format";
-import { numbersOf } from "./backlog";
+import { drawFigures, numbersOf } from "./backlog";
 import { isReviewable } from "./journal";
 import type { Solved } from "./solved";
 import { AUTO } from "./solved";
@@ -98,5 +98,6 @@ export async function takeReview(
     // The app paid nothing for it.
     costUsd: 0,
   });
+  await drawFigures(userId, owned, info.claims);
   return { issues: [] };
 }

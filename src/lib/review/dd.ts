@@ -1,10 +1,12 @@
 // Double dummy facts about the cards of one board: what each card cost and what else was possible.
-// The solver (bridge-dds) is passed in, so this runs in the browser worker and in tests.
+// The solver is passed in (solver.ts; bridge-dds itself in tests).
 import type { Dds } from "bridge-dds";
 import type { Card, Seat, Strain, Trick } from "../bridge";
 import { nextSeat, parseDeal, sameSide, SEATS, SUITS } from "../bridge";
 
 export type PlaySolver = Pick<Dds, "AnalysePlayPBN" | "SolveBoardPBN">;
+/** What figures.ts needs besides. */
+export type Solver = PlaySolver & Pick<Dds, "CalcDDTablePBN" | "DealerPar">;
 
 export interface DdOption {
   card: string;

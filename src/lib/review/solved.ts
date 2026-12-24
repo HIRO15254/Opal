@@ -1,7 +1,6 @@
 // What is computed of a board and the review made of it, without Claude: the board as the user saw
 // it, the odds of every card, the comparison of every call, and the verdicts they give. The solver
 // is passed in; the server runs it from a queue (backlog.ts).
-import { z } from "zod";
 import { parseContract, parsePlay, toSeat, toSeatOrNull } from "../bridge";
 import { unitOf } from "../score";
 import { judgeCall } from "./calls";
@@ -33,125 +32,6 @@ const ODDS_SINCE = 2;
 const SIMS_SINCE = 3;
 /** Stands for the model in reviews that Claude did not write. */
 export const AUTO = "auto";
-
-const CardName = z.string().regex(/^[SHDC][2-9TJQKA]$/);
-const SeatName = z.enum(["N", "E", "S", "W"]);
-const Tricks = z.number().min(0).max(13);
-const Chance = z.number().min(0).max(1);
-// A loss in IMPs, in the net share of deals or in tricks; it can be a little below zero.
-const Loss = z.number().min(-24).max(24);
-const SuitName = z.enum(["S", "H", "D", "C"]);
-const Holding = z.string().regex(/^[2-9TJQKA]{0,13}$/);
-/** The odds of a decision, as the solver lab sends them. */
-const OddsOf = z.object({
-  deals: z.number().int().min(1).max(8000),
-  loose: z.number().int().min(0).max(8000),
-  // Odds the lab kept from before the scoring was used have no unit.
-  unit: z.enum(["imp", "mp"]).optional(),
-  options: z
-    .array(z.object({ card: CardName, tricks: Tricks, goal: Chance, loss: Loss, sure: Loss }))
-    .min(1)
-    .max(13),
-  seats: z
-    .array(
-      z.object({
-        seat: SeatName,
-        hcp: z.tuple([z.number().int().min(0).max(37), z.number().int().min(0).max(37)]),
-        lengths: z
-          .array(
-            z.object({
-              suit: SuitName,
-              length: z.number().int().min(0).max(13),
-              chance: Chance,
-            }),
-          )
-          .max(4),
-      }),
-    )
-    .max(3),
-  honors: z.array(z.object({ card: CardName, seat: SeatName, chance: Chance })).max(20),
-  why: z
-    .object({
-      against: CardName,
-      when: z.union([
-        z.object({ seat: SeatName, card: CardName, holds: z.boolean() }),
-        z.object({
-          seat: SeatName,
-          suit: SuitName,
-          length: z.tuple([z.number().int().min(0).max(13), z.number().int().min(0).max(13)]),
-        }),
-      ]),
-      share: Chance,
-      loss: Loss,
-      otherwise: Loss,
-      example: z.object({
-        hands: z
-          .array(
-            z.object({
-              seat: SeatName,
-              hand: z.object({ S: Holding, H: Holding, D: Holding, C: Holding }),
-            }),
-          )
-          .max(3),
-        played: Tricks,
-        best: Tricks,
-      }),
-    })
-    .nullable()
-    .optional(),
-});
-
-const Certain = z.enum(["agreed", "inferred"]);
-const Points = z.tuple([z.number().int().min(0).max(37), z.number().int().min(0).max(37)]);
-const Length = z.tuple([z.number().int().min(0).max(13), z.number().int().min(0).max(13)]);
-// Settings are typed in number fields that clamp only on blur, so anything sensible is kept.
-const Setting = z.number().min(0).max(10_000);
-
-/** What the solver lab keeps of a board between visits (SavedLab). */
-export const SAVED_LAB = z.object({
-  switched: z
-    .array(z.object({ id: z.string().max(10), on: z.boolean(), certainty: Certain }))
-    .max(300),
-  added: z
-    .array(
-      z.object({
-        id: z.string().max(10),
-        seat: SeatName,
-        certainty: Certain,
-        on: z.boolean(),
-        shows: z.object({
-          hcp: Points.optional(),
-          length: z
-            .object({
-              S: Length.optional(),
-              H: Length.optional(),
-              D: Length.optional(),
-              C: Length.optional(),
-            })
-            .optional(),
-          balanced: z.literal(true).optional(),
-        }),
-      }),
-    )
-    .max(100),
-  settings: z.object({
-    deals: Setting,
-    agreed: Setting,
-    inferred: Setting,
-    fine: Setting,
-    mistake: Setting,
-    unit: z.enum(["imp", "mp"]).optional(),
-  }),
-  results: z
-    .array(
-      z.object({
-        n: z.number().int().min(1).max(52),
-        odds: OddsOf,
-        ms: z.number().min(0).nullable(),
-      }),
-    )
-    .max(52),
-});
 
 /** The numbers of a board. A board half computed has the first of each. */
 export interface Solved {

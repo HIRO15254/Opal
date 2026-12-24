@@ -5,7 +5,7 @@ import { z } from "zod";
 import { canReview } from "../../../../src/lib/admin";
 import { asHttp } from "../../../../src/lib/claude";
 import { MODEL_IDS } from "../../../../src/lib/claude-models";
-import { numbersOf } from "../../../../src/lib/review/backlog";
+import { drawFigures, numbersOf } from "../../../../src/lib/review/backlog";
 import { writeReview } from "../../../../src/lib/review/run";
 import { findBoard, getSaved, saveReview } from "../../../../src/lib/review/store";
 
@@ -40,5 +40,6 @@ export const POST = defineHandler.withValidator({
     odds: solved.odds,
     model,
   });
+  await drawFigures(user.id, owned, info.claims);
   return { saved: true };
 });
