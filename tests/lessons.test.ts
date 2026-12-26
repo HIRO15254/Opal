@@ -1,11 +1,16 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import { endOf, isLegalCall, nextSeat, SUITS } from "../src/lib/bridge";
 import { drillOf, LESSONS, lessonFor } from "../src/lib/lessons/lessons";
-import type { Exercise } from "../src/lib/lessons/lessons";
+import type { Exercise, PlaySpot } from "../src/lib/lessons/lessons";
 import { PRESETS } from "../src/lib/drill/spec";
+import { buildReplay } from "../src/lib/replay";
 import type { Hand } from "../src/lib/review/info";
 import { ruleById, SAYC } from "../src/lib/review/knowledge";
 import { leadFrom } from "../src/lib/review/leads";
+import { analyseOdds, BANDS, levelOf } from "../src/lib/review/odds";
+import { readBoard } from "../src/lib/review/solved";
+import { startSolver } from "../src/lib/review/solver";
 import { chooseCall, menuAt } from "../src/lib/review/system";
 
 const said = (e: Pick<Exercise, "first" | "calls">) =>
@@ -18,31 +23,55 @@ const handOf = (text: string): Hand => {
 const cited = (text: string) => [...text.matchAll(/\[([A-Z]\d+(?:-\d+)?)\]/g)].map((m) => m[1]);
 
 const exercises = LESSONS.flatMap((l) =>
-  l.exercises.map((e) => ({ name: `${l.title} ${e.hand}`, lesson: l, e })),
+  l.kind === "play" ? [] : l.exercises.map((e) => ({ name: `${l.title} ${e.hand}`, lesson: l, e })),
 );
+const plays = LESSONS.flatMap((l) => (l.kind === "play" ? [l] : []));
+
+const wasm = readFileSync(new URL("../src/lib/review/dds.wasm", import.meta.url));
+const solver = startSolver(new WebAssembly.Module(wasm));
+/**
+ * What the user knew at a spot, and each card's level of average loss (levelOf), over fewer deals
+ * than a review draws.
+ */
+async function judgeSpot({ board, hero, unit, card }: PlaySpot) {
+  const read = readBoard(solver, { ...board, boardNo: 1 }, hero);
+  const views = read?.info.views.filter((v) => v.n === card) ?? [];
+  const [odds] = read
+    ? (await analyseOdds(solver, { ...read.info, views }, unit, 40)).values()
+    : [];
+  return {
+    view: views[0],
+    levels: new Map(odds?.options.map((o) => [o.card, levelOf(o.loss, BANDS[unit])])),
+  };
+}
 
 describe("教材", () => {
   it("用意した練習のすべてに教材があり、互いに行き来できる", () => {
     for (const p of PRESETS) {
       expect(lessonFor(p.spec)?.title, p.name).toBe(p.name);
     }
-    expect(LESSONS.every((l) => drillOf(l)?.kind === l.kind)).toBe(true);
+    expect(LESSONS.every((l) => [undefined, l.kind].includes(drillOf(l)?.kind))).toBe(true);
     expect(new Set(LESSONS.map((l) => l.id)).size).toBe(LESSONS.length);
   });
 
   it("早見表は、採点に使う規則と同じことを言う", () => {
     for (const l of LESSONS) {
+      for (const row of l.table) {
+        for (const id of cited(row.text)) {
+          expect(ruleById(SAYC, id), id).not.toBeNull();
+        }
+      }
       if (l.kind === "bid") {
         const menus = l.after.flatMap((a) => menuAt(said(a), "S", "S"));
         for (const row of l.table) {
           for (const call of row.calls) {
             expect(
-              menus.some((o) => o.call === call && o.rule === row.rule),
+              menus.some((o) => o.call === call && o.rule === (row.rule ?? null)),
               `${l.title} ${call} ${row.rule}`,
             ).toBe(true);
           }
         }
-      } else {
+      } else if (l.kind === "lead") {
         for (const row of l.table) {
           const against = row.against ? [row.against] : (["nt", "suit"] as const);
           for (const kind of against) {
@@ -84,4 +113,40 @@ describe("教材", () => {
       );
     }
   });
+
+  it.each(plays.flatMap((l) => l.exercises.map((e, i) => ({ name: `${l.title} ${i + 1}`, e }))))(
+    "カードの例題の答えは、計算でも損がなく、約束のとおり: $name",
+    { timeout: 30_000 },
+    async ({ e }) => {
+      expect(e.choices).toContain(e.answer);
+      expect(new Set(e.choices).size).toBe(e.choices.length);
+      const { view, levels } = await judgeSpot(e.spot);
+      const sound = e.choices.filter((c) => levels.get(c) === 0);
+      const [rule] = cited(e.why);
+      if (!rule) {
+        expect(sound).toEqual([e.answer]);
+        return;
+      }
+      // An agreement decides between cards that take as many tricks.
+      expect(sound).toContain(e.answer);
+      expect(ruleById(SAYC, rule), rule).not.toBeNull();
+      if (rule === "D4") {
+        expect(view.attitude).toBe(true);
+        return;
+      }
+      const agreed = view.agreements.find((a) => a.rule === rule);
+      expect(sound.filter((c) => agreed?.allowed.includes(c))).toEqual([e.answer]);
+    },
+  );
+
+  const rows = plays.flatMap((l) => l.table.flatMap((r) => ("spot" in r ? [r] : [])));
+  it.each(rows.map((r) => ({ name: `${r.dummy} / ${r.hand}`, r })))(
+    "カードの早見表は、計算でも損がない: $name",
+    { timeout: 30_000 },
+    async ({ r }) => {
+      const at = buildReplay(r.spot.board, r.spot.hero)?.moments.at(-1);
+      const suit = at?.kind === "card" ? at.before.trick[0].card[0] : "";
+      expect((await judgeSpot(r.spot)).levels.get(`${suit}${r.play}`)).toBe(0);
+    },
+  );
 });

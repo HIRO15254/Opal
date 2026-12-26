@@ -7,7 +7,7 @@ import { StartDrill } from "../../src/components/drill/StartDrill";
 import { Exercises } from "../../src/components/lessons/Exercises";
 import { Prose } from "../../src/components/Prose";
 import { Block, Page } from "../../src/components/ui";
-import type { Lesson } from "../../src/lib/lessons/lessons";
+import type { Lesson, PlayLesson } from "../../src/lib/lessons/lessons";
 import { drillOf } from "../../src/lib/lessons/lessons";
 import type { Props } from "./[id].server";
 
@@ -16,7 +16,60 @@ const PHRASES = { wordBreak: "auto-phrase" } as const;
 
 const AGAINST = { nt: "NT", suit: "切り札あり" };
 
-function Glance({ lesson: l }: { lesson: Lesson }) {
+function Plays({ rows }: { rows: PlayLesson["table"] }) {
+  return (
+    <Table style={PHRASES}>
+      <Table.Thead>
+        <Table.Tr>
+          <Table.Th pl={0}>場面</Table.Th>
+          <Table.Th>すること</Table.Th>
+          <Table.Th pr={0}>理由</Table.Th>
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody>
+        {rows.map((r) => (
+          <Table.Tr key={"when" in r ? r.when : r.dummy + r.hand}>
+            <Table.Td pl={0} lh={1.7} w="34%">
+              {"when" in r ? (
+                <Prose text={r.when} />
+              ) : (
+                [
+                  ["ダミー", r.dummy],
+                  ["手元", r.hand],
+                ].map(([of, held]) => (
+                  <Group key={of} gap={6} wrap="nowrap">
+                    <Text span fz="xs" c="dimmed" w={38}>
+                      {of}
+                    </Text>
+                    <Text span fw={500}>
+                      {held}
+                    </Text>
+                  </Group>
+                ))
+              )}
+            </Table.Td>
+            <Table.Td lh={1.7}>
+              {"led" in r && (
+                <>
+                  {r.led}
+                  <Arrow label="には" />
+                </>
+              )}
+              <Text span fz="sm" fw={700}>
+                <Prose text={r.play} plain />
+              </Text>
+            </Table.Td>
+            <Table.Td pr={0} lh={1.7}>
+              <Prose text={r.text} />
+            </Table.Td>
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </Table>
+  );
+}
+
+function Glance({ lesson: l }: { lesson: Exclude<Lesson, { kind: "play" }> }) {
   return (
     <Table style={PHRASES}>
       <Table.Thead>
@@ -38,7 +91,7 @@ function Glance({ lesson: l }: { lesson: Lesson }) {
       <Table.Tbody>
         {l.kind === "bid"
           ? l.table.map((r) => (
-              <Table.Tr key={r.calls.join() + r.rule}>
+              <Table.Tr key={r.calls.join() + r.text}>
                 <Table.Td pl={0} w="34%">
                   <Group gap={4}>
                     {r.calls.map((c) => (
@@ -47,7 +100,7 @@ function Glance({ lesson: l }: { lesson: Lesson }) {
                   </Group>
                 </Table.Td>
                 <Table.Td pr={0} lh={1.7}>
-                  <Prose text={`${r.text} [${r.rule}]`} />
+                  <Prose text={r.rule ? `${r.text} [${r.rule}]` : r.text} />
                 </Table.Td>
               </Table.Tr>
             ))
@@ -109,7 +162,7 @@ export default function LessonPage({ lesson: l, next }: Props) {
         </Stack>
       </Block>
       <Block title="早見表">
-        <Glance lesson={l} />
+        {l.kind === "play" ? <Plays rows={l.table} /> : <Glance lesson={l} />}
       </Block>
       <Block title="間違えやすいところ">
         <List

@@ -6,12 +6,7 @@ import { Block, Page } from "../../src/components/ui";
 import { percent } from "../../src/lib/review/words";
 import type { Props } from "./index.server";
 
-const PARTS = [
-  { kind: "bid", title: "ビッド" },
-  { kind: "lead", title: "オープニングリード" },
-] as const;
-
-export default function LessonsPage({ lessons }: Props) {
+export default function LessonsPage({ units }: Props) {
   return (
     <Page
       size="lg"
@@ -29,32 +24,29 @@ export default function LessonsPage({ lessons }: Props) {
       }
     >
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg" style={{ alignItems: "start" }}>
-        {PARTS.map((part) => (
-          <Block key={part.kind} title={part.title}>
+        {units.map((u) => (
+          <Block key={u.title} title={u.title}>
             <Stack gap={2}>
-              {lessons.map(
-                (l, i) =>
-                  l.kind === part.kind && (
-                    <NavLink
-                      key={l.id}
-                      component={Link}
-                      href={routeUrl("/lessons/[id]", { params: { id: l.id } })}
-                      leftSection={
-                        <Text span fz="sm" c="dimmed" w={18} ta="right">
-                          {i + 1}
-                        </Text>
-                      }
-                      label={l.title}
-                      description={
-                        l.answers > 0
-                          ? `練習${l.answers}問・疑問のない答え ${percent(l.sound / l.answers)}`
-                          : "まだ練習していません"
-                      }
-                      rightSection={<IconChevronRight size={16} aria-hidden />}
-                      styles={{ root: { borderRadius: 8, paddingInline: 8 } }}
-                    />
-                  ),
-              )}
+              {u.lessons.map((l, i) => (
+                <NavLink
+                  key={l.id}
+                  component={Link}
+                  href={routeUrl("/lessons/[id]", { params: { id: l.id } })}
+                  leftSection={
+                    <Text span fz="sm" c="dimmed" w={18} ta="right">
+                      {i + 1}
+                    </Text>
+                  }
+                  label={l.title}
+                  description={
+                    l.answers > 0
+                      ? `練習${l.answers}問・疑問のない答え ${percent(l.sound / l.answers)}`
+                      : `例題${l.exercises}問`
+                  }
+                  rightSection={<IconChevronRight size={16} aria-hidden />}
+                  styles={{ root: { borderRadius: 8, paddingInline: 8 } }}
+                />
+              ))}
             </Stack>
           </Block>
         ))}
