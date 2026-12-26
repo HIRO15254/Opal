@@ -4,7 +4,6 @@ import type { CSSProperties } from "react";
 import { routeUrl } from "void/routes";
 import type { ScoringKind } from "../lib/format";
 import { scoreText } from "../lib/format";
-import type { View } from "../lib/replay";
 import type { Grade, Tally } from "../lib/review/grade";
 import type { BoardMark } from "../lib/review/journal";
 import { GRADE_LABEL } from "../lib/review/words";
@@ -21,12 +20,8 @@ const worstOf = (t: Tally): Grade =>
         ? "questionable"
         : "best";
 
-/** A board opens to its review, unless told otherwise. */
-export const boardHref = (id: number, at: string | null = null, view: View = "review") =>
-  routeUrl("/boards/[id]", {
-    params: { id: String(id) },
-    query: { at, view: view === "replay" ? view : null },
-  });
+export const boardHref = (id: number, at?: string) =>
+  routeUrl("/boards/[id]", { params: { id: String(id) }, query: at ? { at } : {} });
 
 /** Sets the colours of a board: --at in full, --at-light with --at-text on it. */
 const tint = (grade: Grade | null): CSSProperties & Record<`--${string}`, string> =>
@@ -43,14 +38,11 @@ export function BoardStrip({
   boards,
   scoring,
   current,
-  view,
 }: {
   boards: Array<BoardMark>;
   scoring: ScoringKind;
   /** The board on screen. */
   current?: number;
-  /** What the others are opened for. */
-  view?: View;
 }) {
   return (
     <Group gap={3}>
@@ -66,7 +58,7 @@ export function BoardStrip({
         return (
           <Link
             key={b.id}
-            href={boardHref(b.id, null, view)}
+            href={boardHref(b.id)}
             className={classes.cell}
             data-played={b.played}
             data-round={(i > 0 && b.round !== boards[i - 1].round) || undefined}

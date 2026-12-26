@@ -148,7 +148,7 @@ function LeadAnswer({ question: q, choice }: { question: LeadQuestion; choice: s
         </Text>
       )}
       {why && <LosesWhere why={why} unit={q.unit} played={choice} />}
-      <Options odds={{ ...q.odds, options }} marks={marks} chosen={choice} declaring={false} />
+      <Options odds={{ ...q.odds, options }} marks={marks} chosen={choice} />
       <Text fz="xs" c="dimmed">
         オークションに合う{q.deals}ディールで、全員が最善を尽くした場合を比べました。
         {UNIT_NOTE[q.unit]}

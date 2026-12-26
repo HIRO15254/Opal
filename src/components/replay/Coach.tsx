@@ -1,6 +1,6 @@
 // What there is to say about one moment. The grade, the better choice and the reason come first;
 // everything they rest on is folded below.
-import { Accordion, Button, Group, SimpleGrid, Stack, Table, Text, Title } from "@mantine/core";
+import { Accordion, Group, Stack, Table, Text } from "@mantine/core";
 import { IconArrowRight } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { isLegalCall } from "../../lib/bridge";
@@ -15,14 +15,7 @@ import { FRAMEWORK, ruleById, SAYC } from "../../lib/review/knowledge";
 import type { Odds } from "../../lib/review/odds";
 import type { Review, Thread } from "../../lib/review/prompt";
 import type { Sim } from "../../lib/review/sim";
-import {
-  costOfCard,
-  GRADE_LABEL,
-  lossFigure,
-  percent,
-  SEVERITY_LABEL,
-  UNIT_NOTE,
-} from "../../lib/review/words";
+import { costOfCard, lossFigure, percent, SEVERITY_LABEL, UNIT_NOTE } from "../../lib/review/words";
 import { amountText } from "../../lib/score";
 import { CallText, CardList, CardText, PlayedText } from "../cards";
 import { GradeBadge } from "../grade";
@@ -172,10 +165,6 @@ export function Coach({
   odds,
   marks,
   claims,
-  pending,
-  onReveal,
-  onPick,
-  picked,
   reviewed,
   asking,
   dd,
@@ -190,12 +179,6 @@ export function Coach({
   odds: Odds | null;
   marks: Map<string, Grade> | null;
   claims: Array<Claim>;
-  /** The user is to answer first. */
-  pending: boolean;
-  onReveal: () => void;
-  onPick: (card: string) => void;
-  /** The card the user picked when asked. */
-  picked: string | null;
   reviewed: boolean;
   /** Null when no questions can be asked about this review. */
   asking: { boardId: number; threads: Array<Thread> } | null;
@@ -204,7 +187,7 @@ export function Coach({
   /** Which details are open. */
   folds: { open: Array<string>; onChange: (open: Array<string>) => void };
 }) {
-  const item = pending ? null : (call ?? play);
+  const item = call ?? play;
   const doubtful = grade !== null && DOUBTFUL_GRADES.includes(grade);
   const unit = play?.unit ?? "tricks";
   const better = call
@@ -241,64 +224,27 @@ export function Coach({
         <Text fz="xs" c="dimmed">
           {turn(r, m)}
         </Text>
-        {!pending && (
-          <Group justify="space-between" wrap="nowrap">
-            <Group gap="sm" fz={24} fw={650} lh={1.35}>
-              {m.kind === "call" ? <CallText text={m.text} /> : <CardText card={m.card} />}
-              {better && (
-                <>
-                  <IconArrowRight
-                    size={18}
-                    aria-label="推奨は"
-                    color="var(--mantine-color-dimmed)"
-                  />
-                  {better}
-                </>
-              )}
-            </Group>
-            {item && grade && <GradeBadge grade={grade} />}
+        <Group justify="space-between" wrap="nowrap">
+          <Group gap="sm" fz={24} fw={650} lh={1.35}>
+            {m.kind === "call" ? <CallText text={m.text} /> : <CardText card={m.card} />}
+            {better && (
+              <>
+                <IconArrowRight size={18} aria-label="推奨は" color="var(--mantine-color-dimmed)" />
+                {better}
+              </>
+            )}
           </Group>
-        )}
-        {!pending && cost && (
+          {item && grade && <GradeBadge grade={grade} />}
+        </Group>
+        {cost && (
           <Text fz="sm" fw={600} mt={2}>
             <Prose text={cost} rules={cites} />
           </Text>
         )}
       </div>
 
-      {pending ? (
-        <>
-          <Title order={2} fz="xl">
-            {m.kind === "card" ? "どのカードを出しますか？" : "何をコールしますか？"}
-          </Title>
-          <Text fz="sm" c="dimmed">
-            {m.kind === "card"
-              ? "カードを選ぶと、評価と理由が出ます。"
-              : "決めてから答えを開いてください。"}
-          </Text>
-          {/* The cards of the hand lie too close together for a finger. */}
-          {m.kind === "card" && (
-            <SimpleGrid cols={5} spacing={6} verticalSpacing={6} hiddenFrom="md">
-              {m.legal.map((card) => (
-                <Button key={card} variant="default" px={0} fz="lg" onClick={() => onPick(card)}>
-                  <CardText card={card} />
-                </Button>
-              ))}
-            </SimpleGrid>
-          )}
-          <Button variant="default" onClick={onReveal}>
-            答えを見る
-          </Button>
-        </>
-      ) : item && grade ? (
-        <>
-          {picked && play && picked !== play.played && marks?.has(picked) && (
-            <Text fz="sm">
-              今回選んだ <CardText card={picked} /> は{GRADE_LABEL[marks.get(picked) ?? "close"]}。
-            </Text>
-          )}
-          <ReasoningText of={item.reasoning} rules={cites} />
-        </>
+      {item && grade ? (
+        <ReasoningText of={item.reasoning} rules={cites} />
       ) : (
         <>
           {shows.map((c) => (
@@ -322,16 +268,14 @@ export function Coach({
       <Folds
         {...folds}
         items={[
-          !pending &&
-            call?.sim !== undefined &&
+          call?.sim !== undefined &&
             !call.unread &&
             others.length > 0 && {
               value: "options",
               title: "別のコールなら",
               body: <SimTable sim={call.sim} options={others} bid={call.text} />,
             },
-          !pending &&
-            play !== null &&
+          play !== null &&
             m.kind === "card" &&
             odds !== null &&
             marks !== null && {
@@ -339,19 +283,18 @@ export function Coach({
               title: "ほかのカードなら",
               body: (
                 <Stack gap="xs">
-                  <Options odds={odds} marks={marks} chosen={m.card} declaring={r.declaring} />
+                  <Options odds={odds} marks={marks} chosen={m.card} />
                   <Text fz="xs" c="dimmed">
                     {`この時点の情報に合う${odds.deals}ディールの平均です。${play.unsettled ? "あなたのカードは平均では損ですが、誤差の範囲です。" : play.sure > 0 ? `評価は、誤差を除いた ${lossFigure(play.sure, unit)} で決めています。` : ""}${UNIT_NOTE[unit]}`}
                   </Text>
                 </Stack>
               ),
             },
-          !pending &&
-            play?.why && {
-              value: "why",
-              title: "どの配置で負けるか",
-              body: <LosesWhere why={play.why} unit={unit} played={play.played} />,
-            },
+          play?.why && {
+            value: "why",
+            title: "どの配置で負けるか",
+            body: <LosesWhere why={play.why} unit={unit} played={play.played} />,
+          },
           entries.length > 0 && {
             value: "rules",
             title: `よりどころの規則 ${entries.map((e) => e.id).join(", ")}`,
@@ -362,8 +305,7 @@ export function Coach({
             title: `この時点で分かっていたこと（${known.length}）`,
             body: <Known replay={r} moment={m} claims={known} cited={item?.because ?? []} />,
           },
-          !pending &&
-            asking !== null &&
+          asking !== null &&
             item !== null && {
               value: "ask",
               title: thread > 0 ? `質問（${thread}）` : "質問する",
@@ -376,24 +318,23 @@ export function Coach({
                 />
               ),
             },
-          !pending &&
-            dd !== null && {
-              value: "real",
-              title: "実際の配置では",
-              body: (
-                <Text fz="sm" lh={1.75}>
-                  {dd > 0
-                    ? `ダブルダミーで${dd}トリックの損でした。`
-                    : "ダブルダミーでも損はありませんでした。"}
-                  {dd > 0 && play && play.dd.kept.length > 0 && (
-                    <>
-                      損のないカードは <CardList cards={play.dd.kept} />。
-                    </>
-                  )}
-                  評価には使っていません。
-                </Text>
-              ),
-            },
+          dd !== null && {
+            value: "real",
+            title: "実際の配置では",
+            body: (
+              <Text fz="sm" lh={1.75}>
+                {dd > 0
+                  ? `ダブルダミーで${dd}トリックの損でした。`
+                  : "ダブルダミーでも損はありませんでした。"}
+                {dd > 0 && play && play.dd.kept.length > 0 && (
+                  <>
+                    損のないカードは <CardList cards={play.dd.kept} />。
+                  </>
+                )}
+                評価には使っていません。
+              </Text>
+            ),
+          },
         ]}
       />
     </Stack>

@@ -1,10 +1,10 @@
-// The moments of the board to go to: from the first call to the last card, or the user's decisions
-// with their grades.
+// The board from the first call to the last card, the user's decisions standing out with their
+// grades.
 import { Button } from "@mantine/core";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { Link } from "@void/react";
 import { useEffect, useRef } from "react";
-import type { Moment } from "../../lib/replay";
+import type { Moment, Replay } from "../../lib/replay";
 import type { Grade } from "../../lib/review/grade";
 import { DOUBTFUL_GRADES } from "../../lib/review/grade";
 import type { DecisionKey } from "../../lib/review/prompt";
@@ -20,14 +20,11 @@ function Item({
   moment: m,
   current,
   grade,
-  pending,
   onGo,
 }: {
   moment: Moment;
   current: boolean;
   grade: Grade | null;
-  /** A decision whose grade is held back until the user has answered. */
-  pending: boolean;
   onGo: (key: DecisionKey) => void;
 }) {
   return (
@@ -39,21 +36,11 @@ function Item({
       data-key={m.key}
       data-quiet={(!m.own && !current) || undefined}
       aria-current={current ? "step" : undefined}
-      aria-label={
-        pending
-          ? `${m.kind === "card" ? "カード" : "コール"}${m.n}（未回答）`
-          : !m.own && m.kind === "card"
-            ? `カード${m.n} ${m.seat}`
-            : undefined
-      }
+      aria-label={!m.own && m.kind === "card" ? `カード${m.n} ${m.seat}` : undefined}
       onClick={() => onGo(m.key)}
     >
-      {pending ? (
-        <span className={classes.blank} />
-      ) : (
-        grade && STANDS_OUT.has(grade) && <GradeMark grade={grade} />
-      )}
-      {m.kind === "call" && pending ? null : m.kind === "call" ? (
+      {grade && STANDS_OUT.has(grade) && <GradeMark grade={grade} />}
+      {m.kind === "call" ? (
         m.text === "Pass" ? (
           "P"
         ) : m.text === "X" || m.text === "XX" ? (
@@ -62,7 +49,7 @@ function Item({
           <CallText text={m.text} />
         )
       ) : m.own || current ? (
-        !pending && <CardText card={m.card} />
+        <CardText card={m.card} />
       ) : (
         <span className={classes.tick} />
       )}
@@ -71,22 +58,14 @@ function Item({
 }
 
 export function Rail({
-  moments,
-  whole,
+  replay: r,
   at,
   gradeOf,
-  isPending,
-  unanswered,
   onGo,
 }: {
-  moments: Array<Moment>;
-  /** The board as a whole can be gone to as well. */
-  whole: boolean;
+  replay: Replay;
   at: DecisionKey | null;
   gradeOf: (key: DecisionKey) => Grade | null;
-  isPending: (m: Moment) => boolean;
-  /** The next call the user is to find first: those after it stay out of sight. */
-  unanswered: number | null;
   /** Null for the board as a whole. */
   onGo: (key: DecisionKey | null) => void;
 }) {
@@ -104,26 +83,22 @@ export function Rail({
     }
   }, [at]);
 
-  const calls = moments.filter(
-    (m) => m.kind === "call" && (unanswered === null || m.n <= unanswered),
-  );
-  const cards = moments.flatMap((m) => (m.kind === "card" ? [m] : []));
+  const calls = r.moments.filter((m) => m.kind === "call");
+  const cards = r.moments.flatMap((m) => (m.kind === "card" ? [m] : []));
   const tricks = [...new Set(cards.map((c) => c.trick))].map((t) =>
     cards.filter((c) => c.trick === t),
   );
   return (
     <div className={classes.rail}>
-      {whole && (
-        <button
-          type="button"
-          className={classes.item}
-          data-own
-          aria-current={at === null ? "step" : undefined}
-          onClick={() => onGo(null)}
-        >
-          全体
-        </button>
-      )}
+      <button
+        type="button"
+        className={classes.item}
+        data-own
+        aria-current={at === null ? "step" : undefined}
+        onClick={() => onGo(null)}
+      >
+        全体
+      </button>
       <div className={classes.track} ref={track}>
         {[calls, ...tricks].map(
           (group) =>
@@ -135,7 +110,6 @@ export function Rail({
                     moment={m}
                     current={m.key === at}
                     grade={gradeOf(m.key)}
-                    pending={isPending(m)}
                     onGo={onGo}
                   />
                 ))}
@@ -147,16 +121,13 @@ export function Rail({
   );
 }
 
-/** One back or on, and further at once or to the next board. */
+/** One moment back or on, and to the next decision worth looking at or the next board. */
 export function Steps({
-  by,
   first,
   last,
   onStep,
   next,
 }: {
-  /** What one step is. */
-  by: "判断" | "手";
   /** Nothing before, nothing after. */
   first: boolean;
   last: boolean;
@@ -169,7 +140,7 @@ export function Steps({
       <Button
         variant="default"
         px="sm"
-        aria-label={by === "手" ? "1手戻る" : "前の判断"}
+        aria-label="1手戻る"
         disabled={first}
         onClick={() => onStep(-1)}
       >
@@ -178,7 +149,7 @@ export function Steps({
       <Button
         variant="default"
         px="sm"
-        aria-label={by === "手" ? "1手進む" : "次の判断"}
+        aria-label="1手進む"
         disabled={last}
         onClick={() => onStep(1)}
       >

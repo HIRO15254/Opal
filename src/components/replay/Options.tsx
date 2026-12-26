@@ -1,9 +1,9 @@
 // What each card the user could have played gives up, best first.
-import { Box, Group, Table, Text } from "@mantine/core";
+import { Box, Group, Table } from "@mantine/core";
 import type { Odds } from "../../lib/review/odds";
 import { gradeOfLoss } from "../../lib/review/grade";
 import type { Grade } from "../../lib/review/grade";
-import { lossFigure, percent } from "../../lib/review/words";
+import { lossFigure } from "../../lib/review/words";
 import { CardList } from "../cards";
 import { GradeMark, gradeColor } from "../grade";
 
@@ -15,9 +15,7 @@ function rowsOf(options: Array<Option>): Array<{ cards: Array<string>; option: O
   for (const o of options) {
     const same = rows.find(
       ({ option: x }) =>
-        x.loss.toFixed(3) === o.loss.toFixed(3) &&
-        x.tricks.toFixed(3) === o.tricks.toFixed(3) &&
-        x.goal.toFixed(3) === o.goal.toFixed(3),
+        x.loss.toFixed(3) === o.loss.toFixed(3) && x.tricks.toFixed(3) === o.tricks.toFixed(3),
     );
     if (same) {
       same.cards.push(o.card);
@@ -35,12 +33,10 @@ export function Options({
   odds,
   marks,
   chosen,
-  declaring,
 }: {
   odds: Odds;
   marks: Map<string, Grade>;
   chosen: string;
-  declaring: boolean;
 }) {
   const unit = odds.unit ?? "tricks";
   const most = Math.max(...odds.options.map((o) => o.loss), 0);
@@ -50,7 +46,6 @@ export function Options({
         <Table.Tr>
           <Table.Th pl={0}>カード</Table.Th>
           <Table.Th w="36%">損失</Table.Th>
-          <Table.Th ta="right">{declaring ? "メイク" : "ダウン"}</Table.Th>
           <Table.Th ta="right" pr={0}>
             トリック
           </Table.Th>
@@ -66,11 +61,6 @@ export function Options({
                 <Group gap={6} wrap="nowrap">
                   <GradeMark grade={grade} size={16} />
                   <CardList cards={cards} />
-                  {mine && (
-                    <Text span fz="xs" fw={400} c="dimmed" style={{ whiteSpace: "nowrap" }}>
-                      あなた
-                    </Text>
-                  )}
                 </Group>
               </Table.Td>
               <Table.Td style={{ whiteSpace: "nowrap" }}>
@@ -83,7 +73,6 @@ export function Options({
                   bdrs="xl"
                 />
               </Table.Td>
-              <Table.Td ta="right">{percent(o.goal)}</Table.Td>
               <Table.Td ta="right" pr={0}>
                 {o.tricks.toFixed(2)}
               </Table.Td>

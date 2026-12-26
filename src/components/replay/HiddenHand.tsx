@@ -1,6 +1,6 @@
 // A hidden hand as the user could picture it. Two things are always told apart: what follows from
 // the bidding, the leads and the cards seen (情報), and what the drawn deals make likely (推定).
-import { Drawer, Group, Stack, Table, Text, useMatches, VisuallyHidden } from "@mantine/core";
+import { Drawer, Group, SegmentedControl, Stack, Table, Text, useMatches } from "@mantine/core";
 import type { ReactNode } from "react";
 import type { Seat, Suit } from "../../lib/bridge";
 import { SUITS } from "../../lib/bridge";
@@ -16,11 +16,36 @@ import classes from "./HiddenHand.module.css";
 
 type Range = [number, number];
 
+/** Whether hidden hands are shown as dealt, or as what is left of them. */
+export function HandChoice({
+  now,
+  onChange,
+  ...rest
+}: {
+  now: boolean;
+  onChange: (now: boolean) => void;
+  disabled?: boolean;
+  fullWidth?: boolean;
+}) {
+  return (
+    <SegmentedControl
+      {...rest}
+      size="xs"
+      aria-label="見えない手の数え方"
+      data={[
+        { value: "now", label: "いま" },
+        { value: "dealt", label: "最初" },
+      ]}
+      value={now ? "now" : "dealt"}
+      onChange={(v) => onChange(v === "now")}
+    />
+  );
+}
+
 /** What a hand has played by a moment, to take off what it was dealt. */
-function spentBy(m: Moment, seat: Seat) {
-  const played = m.kind === "card" ? m.before.played[seat] : [];
+function spentBy(m: Moment, seat: Seat, now: boolean) {
+  const played = now && m.kind === "card" ? m.before.played[seat] : [];
   return {
-    any: played.length > 0,
     hcp: hcp(played.map((c) => c.slice(1)).join("")),
     of: (u: Suit) => played.filter((c) => suitOf(c) === u).length,
   };
@@ -36,66 +61,42 @@ const OPEN = { hcp: 25, length: 9 };
 const guessOf = (guesses: Guesses | null, m: Moment, seat: Seat) =>
   guesses?.[m.key]?.find((h) => h.seat === seat) ?? null;
 
-/** What a hand has left and, where that is another, what it was dealt. */
-function Both({ less, text }: { less: number; text: (less: number) => string }) {
-  const [now, dealt] = [text(less), text(0)];
-  return (
-    <b className={classes.both}>
-      {now}
-      {dealt !== now && (
-        <small>
-          <VisuallyHidden>最初は</VisuallyHidden>
-          {dealt}
-        </small>
-      )}
-    </b>
-  );
-}
-
 /** On the table: the ranges in little room. */
 export function Ghost({
   moment: m,
   seat,
   bounds,
   guesses,
+  now,
   wide,
 }: {
   moment: Moment;
   seat: Seat;
   bounds: Bounds;
-  /** Null while the user is to think for themselves, and until they are computed. */
+  /** Null until they are computed. */
   guesses: Guesses | null;
+  now: boolean;
   /** Lying across the table rather than at its side. */
   wide: boolean;
 }) {
-  const spent = spentBy(m, seat);
+  const spent = spentBy(m, seat, now);
   const guess = guessOf(guesses, m, seat);
   return (
     <span className={classes.ghost} data-wide={wide || undefined}>
-      <span className={classes.both}>
-        {spent.any && (
-          <>
-            いま<small>最初</small>
-          </>
-        )}
-      </span>
+      <span>{now ? "いま" : "最初"}</span>
       <span>HCP</span>
       {SUITS.map((u) => (
         <SuitIcon key={u} suit={u} />
       ))}
       <span>情報</span>
-      <Both less={spent.hcp} text={(n) => told(bounds.hcp, n, OPEN.hcp)} />
+      <b>{told(bounds.hcp, spent.hcp, OPEN.hcp)}</b>
       {SUITS.map((u) => (
-        <Both key={u} less={spent.of(u)} text={(n) => told(bounds.length[u], n, OPEN.length)} />
+        <b key={u}>{told(bounds.length[u], spent.of(u), OPEN.length)}</b>
       ))}
       <span>推定</span>
-      <Both less={spent.hcp} text={(n) => (guess ? span(guess.hcp, n) : "—")} />
+      <b>{guess ? span(guess.hcp, spent.hcp) : "—"}</b>
       {SUITS.map((u) => (
-        <Both
-          key={u}
-          less={spent.of(u)}
-          text={(n) => (guess ? span(guess.length[u].range, n) : "—")}
-        />
+        <b key={u}>{guess ? span(guess.length[u].range, spent.of(u)) : "—"}</b>
       ))}
     </span>
   );
@@ -192,7 +193,7 @@ function scaleOf(guess: HandGuess, spent: { of: (u: Suit) => number }) {
   };
 }
 
-/** How often a suit has each length: the percentage over its bar, the length under it, left and dealt. */
+/** How often a suit has each length: the percentage over its bar, the length under it. */
 function Bars({
   each,
   less,
@@ -216,7 +217,6 @@ function Bars({
             {percent}
             {percent !== undefined && <i style={{ height: (percent / scale.most) * TALLEST }} />}
             <small>{n}</small>
-            {less > 0 && <small>{n + less}</small>}
           </span>
         );
       })}
@@ -270,6 +270,8 @@ export function SeatSheet({
   claims,
   guesses,
   uncomputed,
+  now,
+  onNow,
 }: {
   opened: boolean;
   onClose: () => void;
@@ -283,12 +285,14 @@ export function SeatSheet({
   guesses: Guesses | null;
   /** The server has not got to the guesses yet. */
   uncomputed: boolean;
+  now: boolean;
+  onNow: (now: boolean) => void;
 }) {
   const look = useMatches({
     base: { position: "bottom", size: "85%" } as const,
     md: { position: "right", size: 440 } as const,
   });
-  const spent = spentBy(m, seat);
+  const spent = spentBy(m, seat, now);
   const own = claims.filter((c) => c.seat === seat);
   const played = m.kind === "card" ? m.before.played[seat] : [];
   const out = m.kind === "card" ? m.before.out[seat] : [];
@@ -296,6 +300,7 @@ export function SeatSheet({
   const guess = guessOf(guesses, m, seat);
   const scale = guess && scaleOf(guess, spent);
   const chances = new Map(guess?.honors);
+  const likely = (read: (g: HandGuess) => ReactNode) => (guess ? read(guess) : "—");
   return (
     <Drawer
       opened={opened}
@@ -308,9 +313,7 @@ export function SeatSheet({
       }}
     >
       <Stack gap="md">
-        {spent.any && (
-          <Text fz="sm">太字はいまの残り、その下の小さい数字は最初に配られたときの値です。</Text>
-        )}
+        {played.length > 0 && <HandChoice now={now} onChange={onNow} fullWidth />}
         <div>
           <Table fz="sm" horizontalSpacing={6} verticalSpacing={6}>
             <Table.Thead>
@@ -324,11 +327,11 @@ export function SeatSheet({
             <Table.Tbody>
               <Table.Tr>
                 <Table.Td pl={0}>HCP</Table.Td>
-                <Table.Td>
-                  <Both less={spent.hcp} text={(n) => told(bounds.hcp, n, OPEN.hcp)} />
+                <Table.Td fw={600} className={classes.range}>
+                  {told(bounds.hcp, spent.hcp, OPEN.hcp)}
                 </Table.Td>
-                <Table.Td>
-                  <Both less={spent.hcp} text={(n) => (guess ? span(guess.hcp, n) : "—")} />
+                <Table.Td fw={600} className={classes.range}>
+                  {likely((g) => span(g.hcp, spent.hcp))}
                 </Table.Td>
                 <Table.Td pr={0} />
               </Table.Tr>
@@ -337,14 +340,9 @@ export function SeatSheet({
                   <Table.Td pl={0}>
                     <SuitIcon suit={u} />
                   </Table.Td>
-                  <Table.Td>
-                    <Both less={spent.of(u)} text={(n) => told(bounds.length[u], n, OPEN.length)} />
-                  </Table.Td>
-                  <Table.Td>
-                    <Both
-                      less={spent.of(u)}
-                      text={(n) => (guess ? span(guess.length[u].range, n) : "—")}
-                    />
+                  <Table.Td fw={600}>{told(bounds.length[u], spent.of(u), OPEN.length)}</Table.Td>
+                  <Table.Td fw={600}>
+                    {likely((g) => span(g.length[u].range, spent.of(u)))}
                   </Table.Td>
                   <Table.Td pr={0}>
                     {guess && scale ? (

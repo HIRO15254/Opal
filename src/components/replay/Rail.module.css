@@ -1,13 +1,8 @@
 .rail {
   display: grid;
-  grid-auto-flow: column;
-  grid-template-columns: auto;
-  grid-auto-columns: minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: end;
   gap: 4px;
-}
-.track:first-child {
-  grid-column: 1 / -1;
 }
 .track {
   display: flex;
@@ -68,12 +63,6 @@
 .item[aria-current] .tick {
   background: var(--mantine-color-text);
   opacity: 1;
-}
-.blank {
-  width: 20px;
-  height: 20px;
-  border: 1.5px dashed var(--mantine-color-dimmed);
-  border-radius: 50%;
 }
 
 .steps {

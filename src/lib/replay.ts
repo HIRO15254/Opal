@@ -22,14 +22,10 @@ export interface Position {
   /** The cards still held. */
   hands: Hands;
   trick: Array<{ seat: Seat; card: string }>;
-  won: { declarer: number; defence: number };
   played: Record<Seat, Array<string>>;
   /** Suits a hand has failed to follow. */
   out: Record<Seat, Array<Suit>>;
 }
-
-/** What the board is opened for: to read what is said of the decisions, or to play it through. */
-export type View = "review" | "replay";
 
 export interface CallMoment {
   kind: "call";
@@ -54,7 +50,7 @@ export interface CardMoment {
   legal: Array<string>;
   before: Position;
   /** The tricks won once the card lies on the table. */
-  won: Position["won"];
+  won: { declarer: number; defence: number };
 }
 
 export type Moment = CallMoment | CardMoment;
@@ -157,7 +153,6 @@ export function buildReplay(b: ReplayBoard, hero: Seat): Replay | null {
           before: {
             hands: copyHands(left),
             trick: row.slice(0, k).map((c) => ({ seat: c.seat, card: c.suit + c.rank })),
-            won: { ...won },
             played: { N: [...played.N], E: [...played.E], S: [...played.S], W: [...played.W] },
             out: { N: [...out.N], E: [...out.E], S: [...out.S], W: [...out.W] },
           },

@@ -33,7 +33,7 @@ export function roleOf(r: Replay, seat: Seat): string {
   return seat === nextSeat(r.hero, 2) ? "パートナー" : "相手";
 }
 
-function Face({ card }: { card: string }) {
+export function Face({ card }: { card: string }) {
   return (
     <>
       {card.slice(1)}
@@ -121,13 +121,11 @@ const short = (text: string) => (text === "Pass" ? "P" : text);
 
 function Auction({
   calls,
-  unanswered,
   places,
   at,
   onGo,
 }: {
   calls: Array<CallMoment>;
-  unanswered: number | null;
   places: Places;
   at: Moment | null;
   onGo: (key: DecisionKey) => void;
@@ -146,22 +144,19 @@ function Auction({
       {columns.map((s) => (
         <b key={s}>{s}</b>
       ))}
-      {calls.slice(0, unanswered ?? undefined).map((c, i) => (
+      {calls.map((c, i) => (
         <button
           key={c.key}
           type="button"
           className={classes.call}
           style={i === 0 ? { gridColumnStart: skip + 1 } : undefined}
           data-own={c.own || undefined}
-          data-bid={(c.n !== unanswered && /^[1-7]/.test(c.text)) || undefined}
+          data-bid={/^[1-7]/.test(c.text) || undefined}
           data-later={(at?.kind === "call" && c.n > at.n) || undefined}
           aria-current={at?.key === c.key ? "step" : undefined}
-          aria-label={c.n === unanswered ? "あなたのコール（未回答）" : undefined}
           onClick={() => onGo(c.key)}
         >
-          {c.n === unanswered ? (
-            "?"
-          ) : c.text === "Pass" || c.text === "X" || c.text === "XX" ? (
+          {c.text === "Pass" || c.text === "X" || c.text === "XX" ? (
             short(c.text)
           ) : (
             <CallText text={c.text} bare />
@@ -220,9 +215,8 @@ export function CardTable({
   uncomputed,
   claims,
   marks,
-  hideChoice,
-  unanswered,
-  onPick,
+  now,
+  onNow,
   onGo,
 }: {
   replay: Replay;
@@ -230,17 +224,15 @@ export function CardTable({
   moment: Moment | null;
   /** Show the hidden hands. */
   open: boolean;
-  /** How the hidden hands probably looked; null while the user is to think for themselves. */
+  /** How the hidden hands probably looked; null until it is computed. */
   guesses: Guesses | null;
   /** The server has not got to the guesses yet. */
   uncomputed: boolean;
   claims: Array<Claim>;
   marks: Map<string, Grade> | null;
-  /** The user is still thinking: do not show what they chose. */
-  hideChoice: boolean;
-  /** The next call the user is to find first: it and those after it stay out of sight. */
-  unanswered: number | null;
-  onPick: ((card: string) => void) | null;
+  /** Hidden hands as what is left of them, not as dealt. */
+  now: boolean;
+  onNow: (now: boolean) => void;
   onGo: (key: DecisionKey) => void;
 }) {
   const places = placesFrom(r.hero);
@@ -248,20 +240,14 @@ export function CardTable({
   const hands = m?.kind === "card" ? m.before.hands : r.hands;
   const known = m ? knownAt(claims, r, m) : [];
   const bounds = m ? boundsAt(r, m, claims) : null;
-  // Nobody declares before the auction is over, and who will is not told while a call is asked for.
+  // Nobody declares before the auction is over.
   const role = (seat: Seat) =>
-    roleOf(
-      m?.kind === "call" || unanswered !== null ? { ...r, declarer: null, dummy: null } : r,
-      seat,
-    );
+    roleOf(m?.kind === "call" ? { ...r, declarer: null, dummy: null } : r, seat);
   // The hidden hand asked about; kept while its sheet slides out.
   const [asked, setAsked] = useState<Seat | null>(null);
   const [asking, { open: ask, close: closeAsk }] = useDisclosure(false);
   const about = asked && bounds?.get(asked);
-  const trick =
-    m?.kind === "card"
-      ? [...m.before.trick, ...(hideChoice ? [] : [{ seat: m.seat, card: m.card }])]
-      : [];
+  const trick = m?.kind === "card" ? [...m.before.trick, { seat: m.seat, card: m.card }] : [];
   const calls = r.moments.flatMap((x) => (x.kind === "call" ? [x] : []));
 
   return (
@@ -296,15 +282,22 @@ export function CardTable({
                 }}
               >
                 {name}
-                <Ghost moment={m} seat={seat} bounds={hidden} guesses={guesses} wide={flat} />
+                <Ghost
+                  moment={m}
+                  seat={seat}
+                  bounds={hidden}
+                  guesses={guesses}
+                  now={now}
+                  wide={flat}
+                />
               </button>
             ) : flat ? (
               <Fan
                 hand={hands[seat]}
                 legal={m?.kind === "card" && turn && m.own ? m.legal : null}
-                chosen={m?.kind === "card" && turn && !hideChoice ? m.card : null}
+                chosen={m?.kind === "card" && turn ? m.card : null}
                 marks={turn ? marks : null}
-                onPick={turn ? onPick : null}
+                onPick={null}
               />
             ) : (
               <Rows hand={hands[seat]} />
@@ -325,6 +318,8 @@ export function CardTable({
           claims={known}
           guesses={guesses}
           uncomputed={uncomputed}
+          now={now}
+          onNow={onNow}
         />
       )}
 
@@ -349,14 +344,12 @@ export function CardTable({
             })}
           </div>
         ) : (
-          <Auction calls={calls} unanswered={unanswered} places={places} at={m} onGo={onGo} />
+          <Auction calls={calls} places={places} at={m} onGo={onGo} />
         )}
       </div>
 
-      {m?.kind === "card" && <Score replay={r} won={hideChoice ? m.before.won : m.won} />}
-      {m?.kind === "call" && (
-        <Standing calls={calls.filter((c) => (hideChoice ? c.n < m.n : c.n <= m.n))} />
-      )}
+      {m?.kind === "card" && <Score replay={r} won={m.won} />}
+      {m?.kind === "call" && <Standing calls={calls.filter((c) => c.n <= m.n)} />}
     </div>
   );
 }

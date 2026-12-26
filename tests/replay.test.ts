@@ -71,14 +71,13 @@ describe("buildReplay", () => {
     expect(at(moments, "call:3").own).toBe(false);
   });
 
-  it("カードの直前の卓を、残りの手札・場のカード・取ったトリック数で示す", () => {
+  it("カードの直前の卓を、残りの手札・場のカード・出したカードで示す", () => {
     const { moments } = replayFor("S");
     const m = at(moments, "card:5");
     if (m.kind !== "card") {
       throw new Error("not a card");
     }
     expect(m.trick).toBe(2);
-    expect(m.before.won).toEqual({ declarer: 1, defence: 0 });
     expect(m.before.trick).toEqual([]);
     expect(m.before.hands.N.C).toBe("43");
     expect(m.before.played.W).toEqual(["CJ"]);

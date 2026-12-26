@@ -20,7 +20,6 @@
 }
 .ghost > b {
   font-weight: 600;
-  text-align: center;
 }
 .ghost[data-wide] {
   grid-template-rows: none;
@@ -64,16 +63,8 @@
   color: light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-3));
 }
 
-/* What is left, and small under it what was dealt; beside it where the table has the room. */
-.both {
-  display: grid;
-  line-height: 1.25;
+.range {
   white-space: nowrap;
-}
-.both > small {
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--mantine-color-dimmed);
 }
 .bars {
   display: grid;
@@ -95,12 +86,6 @@
   display: block;
   border-top: 1px solid var(--mantine-color-default-border);
   font-size: 11px;
-  font-weight: 600;
-}
-/* The length dealt, under the one left. */
-.bars small + small {
-  border: 0;
-  font-weight: 400;
   color: var(--mantine-color-dimmed);
 }
 
