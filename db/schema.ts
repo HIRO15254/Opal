@@ -361,3 +361,38 @@ export const drillAnswers = sqliteTable(
     index("drill_answers_drill_idx").on(t.drillId),
   ],
 );
+
+// The user's answers to the exercises of the lessons (src/lib/lessons/), every one of them.
+export const lessonAnswers = sqliteTable(
+  "lesson_answers",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    lesson: text("lesson").notNull(), // Lesson.id
+    exercise: text("exercise").notNull(), // exerciseKey (src/lib/lessons/progress.ts)
+    choice: text("choice").notNull(),
+    right: integer("right", { mode: "boolean" }).notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (t) => [index("lesson_answers_user_lesson_idx").on(t.userId, t.lesson)],
+);
+
+// The lessons the user has passed. Kept apart from what it took, for a drill may be deleted.
+export const lessonPasses = sqliteTable(
+  "lesson_passes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    lesson: text("lesson").notNull(),
+    passedAt: text("passed_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (t) => [uniqueIndex("lesson_passes_user_lesson_idx").on(t.userId, t.lesson)],
+);

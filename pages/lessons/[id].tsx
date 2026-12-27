@@ -7,8 +7,10 @@ import { StartDrill } from "../../src/components/drill/StartDrill";
 import { Exercises } from "../../src/components/lessons/Exercises";
 import { Prose } from "../../src/components/Prose";
 import { Block, Page } from "../../src/components/ui";
+import { shortDay } from "../../src/lib/format";
 import type { Lesson, PlayLesson } from "../../src/lib/lessons/lessons";
 import { drillOf } from "../../src/lib/lessons/lessons";
+import { ENOUGH, LATEST, leftText } from "../../src/lib/lessons/progress";
 import type { Props } from "./[id].server";
 
 // Read at length, so lines break between phrases where the browser can tell them apart.
@@ -127,16 +129,20 @@ function Glance({ lesson: l }: { lesson: Exclude<Lesson, { kind: "play" }> }) {
   );
 }
 
-export default function LessonPage({ lesson: l, next }: Props) {
+export default function LessonPage({ lesson: l, progress, next }: Props) {
   const drill = drillOf(l);
   return (
     <Page
       size="sm"
       title={l.title}
       note={
-        <Anchor component={Link} href="/lessons" fz="sm" c="dimmed">
-          教材の一覧
-        </Anchor>
+        <>
+          <Anchor component={Link} href="/lessons" fz="sm" c="dimmed">
+            教材の一覧
+          </Anchor>
+          <br />
+          {progress.passedOn ? `${shortDay(progress.passedOn)}に修了` : leftText(progress)}
+        </>
       }
     >
       <Text lh={1.9} style={PHRASES}>
@@ -182,9 +188,12 @@ export default function LessonPage({ lesson: l, next }: Props) {
           ))}
         </List>
       </Block>
-      <Exercises key={l.id} lesson={l} />
+      <Exercises key={l.id} lesson={l} solved={progress.solved} />
       {drill && (
-        <Block title="この場面を練習する" note="毎回違う手が配られ、答えるとすぐに評価します。">
+        <Block
+          title="この場面を練習する"
+          note={`毎回違う手が配られます。直近${LATEST}問のうち${ENOUGH}問が疑問のない答えなら、練習は十分です。`}
+        >
           <Group grow align="flex-end">
             <StartDrill spec={{ ...drill, unit: "imp" }}>IMPで練習</StartDrill>
             <StartDrill spec={{ ...drill, unit: "mp" }} variant="default">

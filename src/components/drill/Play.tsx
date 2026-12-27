@@ -2,7 +2,7 @@
 // are fetched while there still are some, and the auction after the user's call is bid on while
 // they read what was said of it.
 import { ActionIcon, Alert, Button, Group, Loader, Paper, Stack, Text } from "@mantine/core";
-import { IconX } from "@tabler/icons-react";
+import { IconCircleCheckFilled, IconX } from "@tabler/icons-react";
 import { Link } from "@void/react";
 import { useEffect, useRef, useState } from "react";
 import { fetch } from "void/client";
@@ -12,6 +12,9 @@ import { answerOf } from "../../lib/drill/question";
 import type { Spec } from "../../lib/drill/spec";
 import { HERO, nameOf } from "../../lib/drill/spec";
 import { errorText } from "../../lib/fetch-error";
+import { lessonFor } from "../../lib/lessons/lessons";
+import type { Progress } from "../../lib/lessons/progress";
+import { leftText } from "../../lib/lessons/progress";
 import type { Grade } from "../../lib/review/grade";
 import { ActionButton } from "../ActionButton";
 import { CardText, PlayedText } from "../cards";
@@ -57,12 +60,37 @@ function End({ ending: e }: { ending: Ending }) {
   );
 }
 
+/** The answer was the last thing left of the lesson on the same situation. */
+function Passed({ spec }: { spec: Spec }) {
+  return (
+    <Paper role="status">
+      <Group gap="xs" wrap="nowrap" align="flex-start">
+        <IconCircleCheckFilled size={22} style={{ flexShrink: 0 }} aria-hidden />
+        <div>
+          <Text fw={600}>教材「{lessonFor(spec)?.title}」を修了しました</Text>
+          <Button
+            component={Link}
+            href="/lessons"
+            variant="subtle"
+            size="compact-sm"
+            mt={4}
+            ml={-8}
+          >
+            次の課へ
+          </Button>
+        </div>
+      </Group>
+    </Paper>
+  );
+}
+
 export function Play({ id, spec, ready }: { id: number; spec: Spec; ready: Array<Item> }) {
   const [items, setItems] = useState(ready);
   const [answer, setAnswer] = useState<{ choice: string; grade: Grade | null } | null>(null);
   const [ending, setEnding] = useState<Ending | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [grades, setGrades] = useState<Array<Grade>>([]);
+  const [course, setCourse] = useState<Progress | null>(null);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const seen = useRef(ready.map((x) => x.id));
@@ -117,6 +145,7 @@ export function Play({ id, spec, ready }: { id: number; spec: Spec; ready: Array
   const show = (rest: Array<Item>) => {
     setItems(rest);
     setAnswer(null);
+    setCourse(null);
     setEnding(null);
     setPicked(null);
     setOpen(false);
@@ -141,6 +170,7 @@ export function Play({ id, spec, ready }: { id: number; spec: Spec; ready: Array
     try {
       const body = { question: at.id, choice };
       const saved = await fetch("/api/drills/[id]/answers", { method: "POST", params, body });
+      setCourse(saved.course);
       if (!known) {
         const grown = saved.question;
         if (grown) {
@@ -231,6 +261,7 @@ export function Play({ id, spec, ready }: { id: number; spec: Spec; ready: Array
               リードするカードを選んでください
             </Text>
           )}
+          {answer && course?.passedOn && <Passed spec={spec} />}
           {answer && (
             <Paper>
               {ending ? (
@@ -243,6 +274,11 @@ export function Play({ id, spec, ready }: { id: number; spec: Spec; ready: Array
                   open={open}
                   onOpen={setOpen}
                 />
+              )}
+              {course && !course.passedOn && (
+                <Text fz="sm" c="dimmed" mt="sm">
+                  教材の{leftText(course)}
+                </Text>
               )}
             </Paper>
           )}

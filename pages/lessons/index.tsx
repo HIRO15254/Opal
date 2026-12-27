@@ -1,17 +1,37 @@
-import { Button, NavLink, SimpleGrid, Stack, Text } from "@mantine/core";
-import { IconChevronRight, IconTargetArrow } from "@tabler/icons-react";
+import { Button, Group, NavLink, SimpleGrid, Stack, Text } from "@mantine/core";
+import { IconChevronRight, IconCircleCheckFilled, IconTargetArrow } from "@tabler/icons-react";
 import { Link } from "@void/react";
 import { routeUrl } from "void/routes";
 import { Block, Page } from "../../src/components/ui";
-import { percent } from "../../src/lib/review/words";
+import { shortDay } from "../../src/lib/format";
+import type { Progress } from "../../src/lib/lessons/progress";
+import { drillText, isSolved, leftText } from "../../src/lib/lessons/progress";
 import type { Props } from "./index.server";
 
-export default function LessonsPage({ units }: Props) {
+const href = (id: string) => routeUrl("/lessons/[id]", { params: { id } });
+
+/** Where a lesson stands: the exercises first, then the drill. */
+function stateText(p: Progress): string {
+  if (p.passedOn) {
+    return `${shortDay(p.passedOn)}に修了`;
+  }
+  if (!isSolved(p)) {
+    return p.solved.length > 0
+      ? `例題 ${p.solved.length} / ${p.exercises}問`
+      : `例題${p.exercises}問`;
+  }
+  return p.drill ? `例題は全問正解・練習 ${drillText(p.drill)}` : "例題は全問正解";
+}
+
+export default function LessonsPage({ units, next }: Props) {
+  const all = units.flatMap((u) => u.lessons);
+  const passed = (lessons: typeof all) => lessons.filter((l) => l.progress.passedOn).length;
+  const going = all.find((l) => l.id === next);
   return (
     <Page
       size="lg"
       title="教材"
-      note="読んで、例題で確かめ、練習します。"
+      note={`読んで、例題で確かめ、練習します。${all.length}課のうち${passed(all)}課を修了しました。`}
       right={
         <Button
           component={Link}
@@ -23,26 +43,56 @@ export default function LessonsPage({ units }: Props) {
         </Button>
       }
     >
+      {going && (
+        <Block>
+          <Group justify="space-between" gap="md">
+            <div>
+              <Text fz="sm" c="dimmed">
+                次の課
+              </Text>
+              <Text fw={650} fz="lg">
+                {going.title}
+              </Text>
+              <Text fz="sm" c="dimmed">
+                {leftText(going.progress)}
+              </Text>
+            </div>
+            <Button component={Link} href={href(going.id)} size="md">
+              {going.progress.solved.length > 0 ? "続ける" : "はじめる"}
+            </Button>
+          </Group>
+        </Block>
+      )}
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg" style={{ alignItems: "start" }}>
         {units.map((u) => (
-          <Block key={u.title} title={u.title}>
+          <Block
+            key={u.title}
+            title={u.title}
+            right={
+              <Text fz="sm" c="dimmed">
+                {passed(u.lessons)} / {u.lessons.length}課
+              </Text>
+            }
+          >
             <Stack gap={2}>
               {u.lessons.map((l, i) => (
                 <NavLink
                   key={l.id}
                   component={Link}
-                  href={routeUrl("/lessons/[id]", { params: { id: l.id } })}
+                  href={href(l.id)}
                   leftSection={
-                    <Text span fz="sm" c="dimmed" w={18} ta="right">
-                      {i + 1}
-                    </Text>
+                    <Group w={20} justify="center">
+                      {l.progress.passedOn ? (
+                        <IconCircleCheckFilled size={20} aria-label="修了" />
+                      ) : (
+                        <Text span fz="sm" c="dimmed">
+                          {i + 1}
+                        </Text>
+                      )}
+                    </Group>
                   }
                   label={l.title}
-                  description={
-                    l.answers > 0
-                      ? `練習${l.answers}問・疑問のない答え ${percent(l.sound / l.answers)}`
-                      : `例題${l.exercises}問`
-                  }
+                  description={stateText(l.progress)}
                   rightSection={<IconChevronRight size={16} aria-hidden />}
                   styles={{ root: { borderRadius: 8, paddingInline: 8 } }}
                 />
