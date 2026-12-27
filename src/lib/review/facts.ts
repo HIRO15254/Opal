@@ -4,6 +4,7 @@
 import type { Seat } from "../bridge";
 import { isSuit, nextSeat, ordinal, partner, sameSide, SUITS } from "../bridge";
 import type { Unit } from "../score";
+import { amountText } from "../score";
 import { isVulnerable } from "../score";
 import { brokenAt, isRuled } from "./duty";
 import type { Claim, FactCall, FactCard, Info } from "./info";
@@ -47,20 +48,22 @@ export interface BoardFacts {
 
 const percent = (x: number) => `${Math.round(x * 100)}%`;
 
-/** A loss or a gain as a number: IMPs or tricks, or the net share of deals at matchpoints. */
-const figure = (x: number, unit: Unit) => (unit === "mp" ? percent(x) : Math.max(0, x).toFixed(2));
+/** A loss or a gain as a number: IMPs or tricks, or a share of the matchpoints or of the deals. */
+const figure = (x: number, unit: Unit) =>
+  unit === "mp" || unit === "pct" ? amountText(Math.max(0, x), unit) : Math.max(0, x).toFixed(2);
 
 /** A loss or a gain in words. */
 const differs = (x: number, unit: Unit, worse: boolean) =>
   unit === "mp"
     ? `does ${worse ? "worse" : "better"} on a net ${figure(x, unit)} of the deals`
-    : `${worse ? "gives up" : "gains"} ${figure(x, unit)} ${unit === "imp" ? "IMPs" : "expected tricks"} on average`;
+    : `${worse ? "gives up" : "gains"} ${figure(x, unit)} ${unit === "imp" ? "IMPs" : unit === "pct" ? "of the matchpoints" : "expected tricks"} on average`;
 
 const simRow = (x: Sim["played"]) =>
   `${x.contract === "Pass" ? "mostly passed out" : `mostly ends in ${x.contract} by ${x.declarer}`}${x.share === undefined ? "" : ` (${percent(x.share)})`}${x.contract === "Pass" ? "" : `, which makes ${percent(x.make)}`}; the user's side scores ${Math.round(x.score)} on average`;
 
 const LOSS_HEAD: Record<Unit, string> = {
   imp: "IMPs it gives up on average against the best card",
+  pct: "share of the matchpoints it gives up on average against the best card",
   mp: "net share of the deals on which it does worse than the best card",
   tricks: "expected tricks it gives up against the best card",
 };

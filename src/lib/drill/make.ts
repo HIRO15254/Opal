@@ -23,7 +23,7 @@ import type { Pause } from "../review/odds";
 import { analyseOdds, BANDS, judge, levelOf, rankCards } from "../review/odds";
 import { playCalls, simOf } from "../review/sim";
 import { chooseCall, menuAt, readCalls } from "../review/system";
-import type { Scored } from "../score";
+import type { Counted, Scored } from "../score";
 import { contractScore, isVulnerable } from "../score";
 import type { Dealt } from "./deal";
 import { bidOn, finished } from "./deal";
@@ -104,7 +104,7 @@ export function isOpen(d: Dealt): boolean {
   );
 }
 
-function gradeOf(j: JudgedCall, loss: number, sure: number, unit: Scored, want: boolean): Grade {
+function gradeOf(j: JudgedCall, loss: number, sure: number, unit: Counted, want: boolean): Grade {
   if (j.unread) {
     // Partner cannot read it: doubtful whatever it costs.
     const grade = gradeOfLoss(loss, sure, unit);
@@ -150,9 +150,8 @@ export async function askCall(
     pause,
   );
   const { options: ranked } = rankCards(
-    new Map(bids.map((bid, i) => [bid, run.scores[i]])),
-    unit,
-    (score) => score,
+    new Map(bids.map((bid, i) => [bid, run.results[i]])),
+    run.gain,
     0,
     run.mean,
   );
@@ -169,14 +168,14 @@ export async function askCall(
       },
       n,
       unit,
-      simOf(run, i, n, unit),
+      simOf(run, i, n),
     );
     const { reasoning } = judged;
     known = typeof reasoning === "string" ? "" : reasoning.known;
     const end = run.ends[i];
     return {
       call: r.card,
-      grade: gradeOf(judged, r.loss, r.sure, unit, r.card === want.call),
+      grade: gradeOf(judged, r.loss, r.sure, run.unit, r.card === want.call),
       loss: r.loss,
       sure: r.sure,
       end: {
@@ -194,6 +193,7 @@ export async function askCall(
   return {
     kind: "bid",
     unit,
+    counted: run.unit,
     dealer: d.dealer,
     vulnerable: d.vulnerable,
     deal,
@@ -290,19 +290,19 @@ export async function askLead(
 export function isWorth(q: Question): boolean {
   if (q.kind === "bid") {
     const want = q.options.find((o) => o.call === q.want);
-    const { mistake } = BANDS[q.unit];
+    const bands = BANDS[q.counted ?? q.unit];
     return (
       want !== undefined &&
       !doubtful(want.grade) &&
-      levelOf(want.sure, BANDS[q.unit]) === 0 &&
-      want.loss * 2 < mistake &&
-      q.options.some((o) => doubtful(o.grade) && levelOf(o.sure, BANDS[q.unit]) > 0)
+      levelOf(want.sure, bands) === 0 &&
+      want.loss * 2 < bands.mistake &&
+      q.options.some((o) => doubtful(o.grade) && levelOf(o.sure, bands) > 0)
     );
   }
   const suits = SUITS.flatMap((u) => q.odds.options.find((o) => o.card[0] === u) ?? []);
   return (
     q.indicated.length * 2 <= q.options.length &&
-    suits.some((o) => levelOf(o.sure, BANDS[q.unit]) > 0)
+    suits.some((o) => levelOf(o.sure, BANDS[q.odds.unit ?? q.unit]) > 0)
   );
 }
 

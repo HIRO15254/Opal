@@ -110,7 +110,7 @@ Everything known is written on the sheet at the moment it became known. Each DEC
 - Seen: the hands on view, the cards played, who showed out, the counts and totals. Certain.
 - Claims with an id (I1, I2, ...): what a call or a lead shows about a hand. [agreed]: the system card says so; a robot may still deviate. [inferred]: it follows from a lead agreement or from judgement; weaker.
 - Odds: deals were drawn at random to fit the cards seen and the claims, each claim weighted by its certainty, and every legal card was played out on each deal. They say where the unseen honors and lengths probably are and what each card is expected to win. They assume perfect play by everyone afterwards, so they undervalue a card that makes an opponent guess.
-- Scoring: cards are compared at the board's scoring, each against the best card on the same deals as if at another table. At IMPs: the IMPs a card gives up on average. At matchpoints: the net share of the deals on which it does worse (the deals it does worse on less those it does better on). So a card can take fewer tricks on average and still be the best, such as a safety play at IMPs, and a card that risks the contract for an overtrick can be right at matchpoints.
+- Scoring: cards are compared at the board's scoring, by what their results are worth against a field that plays the same contract, its tricks spread as real fields' are. At IMPs: the IMPs against the field's average score that a card gives up on average against the best card. At matchpoints: the share of the matchpoints (得点率) it gives up on average. Calls are compared at matchpoints in the same way, against a field spread evenly over the contracts the calls compared lead to; at IMPs deal by deal against each other. So a card can take fewer tricks on average and still be the best, such as a safety play at IMPs, and a card that risks the contract for an overtrick can be right at matchpoints.
 Use these as the facts. Never recount, re-estimate or add a fact of your own. If a claim looks wrong against the system card, say so in the reasoning and still use the numbers given.
 
 CARDS
@@ -157,7 +157,7 @@ ${renderKnowledge(FRAMEWORK)}`;
 /** The texts' language, and the words and endings that every review keeps to. */
 export const JAPANESE = `Write every text (summary, reasoning, stakes, lessons, answers to questions) in Japanese.
 - です・ます調。lessons の when と then だけは体言止めか辞書形（例: when「ダミーの右で、高いカードを1枚だけ持つとき」, then「すぐに出さず、低いカードで待つ」）。
-- 用語は次に統一する: indicated → 推奨（「指示」と書かない）; the chance of making → メイク率; the chance of defeating → ダウン率（「成功率」「設定率」と書かない）; the odds' deals → 「合うディールの○%」; sampling error → 誤差; claim → 情報; partner → パートナー; declarer → ディクレアラー; dummy → ダミー; the opponents → 相手; to lead → リードする; trick → トリック; carding agreement → 約束（「規約」と書かない）; points → HCP（「11HCP」「16〜18HCP」。「点」と書かない）。
+- 用語は次に統一する: indicated → 推奨（「指示」と書かない）; the chance of making → メイク率; the chance of defeating → ダウン率（「成功率」「設定率」と書かない）; the odds' deals → 「合うディールの○%」; sampling error → 誤差; claim → 情報; partner → パートナー; declarer → ディクレアラー; dummy → ダミー; the opponents → 相手; to lead → リードする; trick → トリック; the share of the matchpoints → 得点率; carding agreement → 約束（「規約」と書かない）; points → HCP（「11HCP」「16〜18HCP」。「点」と書かない）。
 - 比較は「ダウン率 27% → 16%」「期待トリック 5.73 → 4.65」の形で書き、「27%から16%に」とは書かない。
 - the user は「あなた」。主語が明らかなら省く。席は「Eの♠K」のように、前後を空けずに書く。
 - スート名とオナー名を文字で書かない: 「スペードのA」「ST（スペード）」「5枚のクラブ」「Cを切る」ではなく「♠A」「♠T」「♣5枚」「♣を切る」。10のカードは必ず T。

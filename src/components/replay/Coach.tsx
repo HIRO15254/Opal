@@ -106,7 +106,7 @@ function SimTable({ sim, options, bid }: { sim: Sim; options: Sim["options"]; bi
         </Table.Tbody>
       </Table>
       <Text fz="xs" c="dimmed">
-        {`この時点の情報に合う${sim.deals}ディールで、${sim.played.share === undefined ? "最終コントラクトを" : "それぞれのコールのあとを最後までビッドさせ、着いたコントラクトを"}ダブルダミーで比べました。差がプラスなら別のコールのほうが良かったことを示します。${sim.loose > 0 ? `${sim.loose}ディールは自分の手だけから作りました。` : ""}`}
+        {`この時点の情報に合う${sim.deals}ディールで、${sim.played.share === undefined ? "最終コントラクトを" : "それぞれのコールのあとを最後までビッドさせ、着いたコントラクトを"}ダブルダミーで比べました。差がプラスなら別のコールのほうが良かったことを示します。${sim.unit === "pct" ? "差は得点率で、ほかの卓は、比べたコールで着くコントラクトに均等に分かれるとみなします。" : ""}${sim.loose > 0 ? `${sim.loose}ディールは自分の手だけから作りました。` : ""}`}
       </Text>
     </Stack>
   );
@@ -143,7 +143,7 @@ function Rules({ entries, rule }: { entries: Array<KnowledgeEntry>; rule: Play["
 
 /** The chance of the contract, or at matchpoints the tricks, from the best card to the one played. */
 function beside(p: Play, declaring: boolean): string {
-  if ((p.unit ?? "tricks") === "mp" && p.tricks) {
+  if ((p.unit === "mp" || p.unit === "pct") && p.tricks) {
     return `期待トリック ${p.tricks.best.toFixed(2)} → ${p.tricks.played.toFixed(2)}`;
   }
   return p.chance && percent(p.chance.best) !== percent(p.chance.played)

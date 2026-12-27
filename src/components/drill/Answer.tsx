@@ -7,14 +7,14 @@ import type { Spec } from "../../lib/drill/spec";
 import { lessonFor } from "../../lib/lessons/lessons";
 import { DOUBTFUL_GRADES } from "../../lib/review/grade";
 import { lossFigure, lossText, percent, UNIT_NOTE } from "../../lib/review/words";
-import type { Scored } from "../../lib/score";
+import type { Counted, Scored, Unit } from "../../lib/score";
 import { Arrow, CallText, CardList, CardText, ContractText } from "../cards";
 import { gradeColor, GradeBadge, GradeMark } from "../grade";
 import { Prose } from "../Prose";
 import { Options } from "../replay/Options";
 import { LosesWhere } from "../replay/Why";
 
-const Loss = ({ loss, sure, unit }: { loss: number; sure: number; unit: Scored }) =>
+const Loss = ({ loss, sure, unit }: { loss: number; sure: number; unit: Unit }) =>
   loss > 0 ? (
     <Text fw={600}>
       {lossText(loss, unit)}
@@ -26,10 +26,17 @@ const Loss = ({ loss, sure, unit }: { loss: number; sure: number; unit: Scored }
     </Text>
   ) : null;
 
+const CALL_NOTE: Record<Counted | Scored, string> = {
+  imp: "損失は、いちばん良いコールと比べた平均IMPです。",
+  pct: "損失は、いちばん良いコールより得点率が平均でどれだけ下がるかです。ほかの卓は、比べたコールで着くコントラクトに均等に分かれるとみなします。",
+  mp: "損失は、いちばん良いコールより悪い結果になるディールの割合から、良い結果になる割合を引いたものです。",
+};
+
 function BidAnswer({ question: q, choice }: { question: BidQuestion; choice: string }) {
   // Undefined while a call nobody thought of is still being compared.
   const mine = q.options.find((o) => o.call === choice);
   const best = q.options.find((o) => o.call === q.want);
+  const unit = q.counted ?? q.unit;
   const doubtful = !mine || DOUBTFUL_GRADES.includes(mine.grade);
   const { conflict, follows } = mine ?? { conflict: "", follows: best?.follows ?? "" };
   const most = Math.max(...q.options.map((o) => o.loss), 0);
@@ -48,7 +55,7 @@ function BidAnswer({ question: q, choice }: { question: BidQuestion; choice: str
         {mine && <GradeBadge grade={mine.grade} />}
       </Group>
       {mine ? (
-        <Loss loss={mine.loss} sure={mine.sure} unit={q.unit} />
+        <Loss loss={mine.loss} sure={mine.sure} unit={unit} />
       ) : (
         <Text component="div" fz="sm" c="dimmed" role="status">
           <Loader size={12} mr={7} aria-hidden />
@@ -79,7 +86,7 @@ function BidAnswer({ question: q, choice }: { question: BidQuestion; choice: str
                 </Group>
               </Table.Td>
               <Table.Td style={{ whiteSpace: "nowrap" }}>
-                {lossFigure(o.loss, q.unit)}
+                {lossFigure(o.loss, unit)}
                 <Box
                   h={4}
                   miw={2}
@@ -105,9 +112,7 @@ function BidAnswer({ question: q, choice }: { question: BidQuestion; choice: str
       <Text fz="xs" c="dimmed">
         あなたに見えていた情報に合う{q.deals}
         ディールで、それぞれのコールのあとを規則どおりに最後までビッドして比べました。
-        {q.unit === "mp"
-          ? "損失は、いちばん良いコールより悪い結果になるディールの割合から、良い結果になる割合を引いたものです。"
-          : "損失は、いちばん良いコールと比べた平均IMPです。"}
+        {CALL_NOTE[unit]}
       </Text>
     </Stack>
   );
@@ -120,6 +125,7 @@ function LeadAnswer({ question: q, choice }: { question: LeadQuestion; choice: s
     return null;
   }
   const doubtful = DOUBTFUL_GRADES.includes(mine.grade);
+  const unit = q.odds.unit ?? q.unit;
   const why = q.odds.whys?.[choice];
   // Cards that do equally well share a row, marked by its first: one that keeps the agreements.
   const marks = new Map(q.options.map((o) => [o.card, o.grade]));
@@ -141,17 +147,17 @@ function LeadAnswer({ question: q, choice }: { question: LeadQuestion; choice: s
         </Text>
         <GradeBadge grade={mine.grade} />
       </Group>
-      <Loss loss={odds.loss} sure={odds.sure} unit={q.unit} />
+      <Loss loss={odds.loss} sure={odds.sure} unit={unit} />
       {mine.rule && !mine.rule.kept && (
         <Text lh={1.8}>
           <Prose text={`このスートから出すカードの約束と違います [${mine.rule.id}]。`} />
         </Text>
       )}
-      {why && <LosesWhere why={why} unit={q.unit} played={choice} />}
+      {why && <LosesWhere why={why} unit={unit} played={choice} />}
       <Options odds={{ ...q.odds, options }} marks={marks} chosen={choice} />
       <Text fz="xs" c="dimmed">
         オークションに合う{q.deals}ディールで、全員が最善を尽くした場合を比べました。
-        {UNIT_NOTE[q.unit]}
+        {UNIT_NOTE[unit]}
       </Text>
     </Stack>
   );

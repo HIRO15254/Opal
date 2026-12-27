@@ -25,6 +25,7 @@ import { parseIngest } from "../src/lib/review/learn";
 import type { Drawn } from "../src/lib/review/draw";
 import type { Odds } from "../src/lib/review/odds";
 import { gradeOfCall, gradeOfCard, gradeOfLoss } from "../src/lib/review/grade";
+import { fieldAround, worthIn } from "../src/lib/review/field";
 import { analyseOdds, explain, judge, rankCards, sizeOf } from "../src/lib/review/odds";
 import { meanOf, pointLikeness, sampler } from "../src/lib/review/sample";
 import { parseReview } from "../src/lib/review/prompt";
@@ -520,8 +521,11 @@ describe("rankCards", () => {
   const game = parseContract("3NT");
   const score = (won: number) => (game ? contractScore(game, false, won) : 0);
 
+  const at = (unit: "imp" | "mp") => (first: number, second: number) =>
+    against(unit, score(first), score(second));
+
   it("prefers the safety play at IMPs although it takes fewer tricks", () => {
-    const { options } = rankCards(per, "imp", score, 9);
+    const { options } = rankCards(per, at("imp"), 9);
     expect(options.map((o) => o.card)).toEqual(["H2", "HA"]);
     expect(options[0]).toMatchObject({ tricks: 9, goal: 1, loss: 0 });
     // -1 IMP on eight deals, +10 on two.
@@ -530,11 +534,53 @@ describe("rankCards", () => {
   });
 
   it("prefers the overtrick at matchpoints", () => {
-    const { options, given } = rankCards(per, "mp", score, 9);
+    const { options, given } = rankCards(per, at("mp"), 9);
     expect(options.map((o) => o.card)).toEqual(["HA", "H2"]);
     // Worse on eight deals, better on two.
     expect(options[1].loss).toBeCloseTo(0.6);
     expect(given.get("H2")).toEqual([1, 1, 1, 1, 1, 1, 1, 1, -1, -1]);
+  });
+});
+
+/** The user's side's scores by declarer's tricks. */
+const scoresOf = (text: string, side: 1 | -1 = 1) => {
+  const contract = parseContract(text);
+  return Array.from({ length: 14 }, (_, tricks) =>
+    contract ? side * contractScore(contract, false, tricks) : 0,
+  );
+};
+
+describe("ほかの卓", () => {
+  it("見積もりのまわりに、実際の成績と同じくらい散らばる", () => {
+    const field = fieldAround("S", 10);
+    expect(field.reduce((a, b) => a + b)).toBeCloseTo(1);
+    expect(field.indexOf(Math.max(...field))).toBe(10);
+    expect(field[9]).toBeGreaterThan(field[8]);
+    // Nobody takes more tricks than there are.
+    expect(fieldAround("NT", 13).reduce((a, b) => a + b)).toBeCloseTo(1);
+  });
+
+  it("得点率は、下の卓の割合と、同点の卓の半分", () => {
+    // A quarter of the tables on nine tricks, half on ten, a quarter on eleven.
+    const field = Array.from({ length: 14 }, (_, t) => ({ 9: 0.25, 10: 0.5, 11: 0.25 })[t] ?? 0);
+    const worth = worthIn(field, scoresOf("4S"), "pct");
+    expect([8, 9, 10, 11, 12].map((t) => worth[t])).toEqual([0, 0.125, 0.5, 0.875, 1]);
+    // For the defenders the same results are worth the rest.
+    const defence = worthIn(field, scoresOf("4S", -1), "pct");
+    expect([8, 9, 10, 11, 12].map((t) => defence[t])).toEqual([1, 0.875, 0.5, 0.125, 0]);
+  });
+
+  it("損したトリックが多いほど損失は大きく、もともと下位なら小さい", () => {
+    const worth = worthIn(fieldAround("S", 10), scoresOf("4S"), "pct");
+    const lost = (from: number, to: number) => worth[from] - worth[to];
+    expect(lost(10, 8)).toBeGreaterThan(lost(10, 9));
+    expect(lost(7, 6)).toBeLessThan(lost(10, 9) / 5);
+  });
+
+  it("IMP では、会場の平均点との差を IMP にする", () => {
+    const field = Array.from({ length: 14 }, (_, t) => (t === 10 ? 1 : 0));
+    const worth = worthIn(field, scoresOf("4S"), "imp");
+    expect([worth[9], worth[10], worth[11]]).toEqual([-10, 0, 1]);
   });
 });
 
@@ -627,7 +673,7 @@ describe("judge", () => {
     honors: [],
   };
 
-  const verdictAt = (unit: "imp" | "mp", sure: number) =>
+  const verdictAt = (unit: "imp" | "mp" | "pct", sure: number) =>
     judge({ ...sample, unit, options: [option("D7", 0, 0), option("SA", sure, sure)] }, "SA", [])
       .verdict;
 
@@ -665,6 +711,12 @@ describe("judge", () => {
       "questionable",
       "mistake",
     ]);
+    expect([verdictAt("pct", 0.01), verdictAt("pct", 0.05), verdictAt("pct", 0.08)]).toEqual([
+      "fine",
+      "questionable",
+      "mistake",
+    ]);
+    // As reviews were written before there was a field.
     expect([verdictAt("mp", 0.04), verdictAt("mp", 0.1), verdictAt("mp", 0.25)]).toEqual([
       "fine",
       "questionable",
@@ -718,6 +770,11 @@ describe("judge", () => {
       "mistake",
     ],
     ["a game given away", { verdict: "mistake", loss: 6, sure: 5, unit: "imp" }, "blunder"],
+    [
+      "a trick given up for certain",
+      { verdict: "mistake", loss: 0.3, sure: 0.25, unit: "pct" },
+      "blunder",
+    ],
     ["a near bottom", { verdict: "mistake", loss: 0.6, sure: 0.55, unit: "mp" }, "blunder"],
     ["a trick an older review lost", { verdict: "mistake", loss: 0.5, sure: 0.45 }, "blunder"],
   ] as const)("grades %s", (_, card, grade) => {
@@ -774,7 +831,7 @@ describe("judge", () => {
     const [solved] = (await analyseOdds(solver, { ...info, views: [view] }, "mp", 40)).values();
     expect(judge(solved, "SA", view.agreements)).toMatchObject({
       verdict: "mistake",
-      unit: "mp",
+      unit: "pct",
       indicated: expect.arrayContaining(["D7", "DJ"]),
     });
   });

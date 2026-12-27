@@ -93,13 +93,17 @@ describe("judgeCall", () => {
 });
 
 /** The user's call `n` against others that gain so much, clear of the sampling error. */
-const against = (n: number, options: Array<[bid: string, gain: number, sure: number]>): Sim => {
+const against = (
+  n: number,
+  options: Array<[bid: string, gain: number, sure: number]>,
+  unit: Sim["unit"] = "imp",
+): Sim => {
   const end = { contract: "3NT", declarer: "S" as const, make: 0.5, tricks: 9, score: 0 };
   return {
     call: n,
     deals: 80,
     loose: 0,
-    unit: "imp",
+    unit,
     played: end,
     options: options.map(([bid, gain, sure]) => ({ ...end, bid, gain, sure })),
   };
@@ -238,6 +242,13 @@ describe("計算だけの評価", () => {
   const { info } = read;
 
   it("着いたコントラクトの差から、大きな損を見つける", async () => {
+    const atPairs = await simulateCall(dds, info, 3, "mp", 20);
+    expect(atPairs?.unit).toBe("pct");
+    // Nobody gives up more than all of the matchpoints, and a mistake here costs some of them.
+    expect(atPairs?.options.every((o) => Math.abs(o.gain) <= 1)).toBe(true);
+    expect(atPairs && judgeCall(info, 3, "mp", atPairs).stake?.text).toMatch(
+      /得点率が平均\d+\.\d%下がります/,
+    );
     const sim = await simulateCall(dds, info, 3, "imp", 20);
     expect(sim?.options[0].gain).toBeGreaterThan(5);
     const v = judgeCall(info, 3, "imp", sim);

@@ -1,14 +1,15 @@
 // Odds for each decision in the play: deals are drawn that agree with what the user knew then,
-// and every legal card is played out double dummy on each of them. The cards are compared at the
-// board's scoring. How the hidden cards really lay is never used. The solver is passed in, so
+// and every legal card is played out double dummy on each of them. The cards are compared by what
+// their results are worth against a field at the board's scoring (field.ts). How the hidden cards really lay is never used. The solver is passed in, so
 // this runs in the browser worker and in tests.
 import type { Seat, Suit } from "../bridge";
-import { SUITS } from "../bridge";
-import type { Scored, Unit } from "../score";
-import { against, contractScore, isVulnerable } from "../score";
+import { nextSeat, SUITS } from "../bridge";
+import type { Counted, Scored, Unit } from "../score";
+import { COUNTED_IN, contractScore, isVulnerable } from "../score";
 import type { PlaySolver } from "./dd";
 import type { Deal, Drawn } from "./draw";
 import { drawer, empty } from "./draw";
+import { fieldAround, worthIn } from "./field";
 import type { Certainty, Hand, Info, View } from "./info";
 import { CONFIDENCE, handHcp } from "./info";
 import type { Agreement } from "./leads";
@@ -43,8 +44,11 @@ export interface Odds {
   deals: number;
   /** Of those, drawn from the cards seen alone because the claims could not be met together. */
   loose: number;
-  /** What `loss` and `sure` count. Odds computed before the scoring was used lack it: tricks. */
-  unit?: Scored;
+  /**
+   * What `loss` and `sure` count. Odds computed before there was a field have the scoring's, and
+   * those before the scoring was used none: tricks.
+   */
+  unit?: Counted | Scored;
   /** Every legal card, best first. */
   options: Array<{
     card: string;
@@ -76,7 +80,8 @@ export interface Odds {
  * (`fine`) and that makes it a mistake. `medium` and `large`: where the size of a loss changes;
  * a mistake as large as `large` is a blunder (grade.ts).
  * Set on the boards reviewed so far: at IMPs an overtrick given up for certain is about 1, a
- * contract put at risk 3 to 10, a game or a doubled penalty given away 5 and more.
+ * contract put at risk 3 to 10, a game or a doubled penalty given away 5 and more. Against a field
+ * a trick given up for certain is about 20% of the matchpoints.
  */
 export interface Bands {
   fine: number;
@@ -85,6 +90,7 @@ export interface Bands {
 export const BANDS: Record<Unit, Bands & { medium: number; large: number }> = {
   imp: { fine: 0.3, mistake: 1.5, medium: 2, large: 5 },
   mp: { fine: 0.05, mistake: 0.25, medium: 0.15, large: 0.5 },
+  pct: { fine: 0.02, mistake: 0.08, medium: 0.05, large: 0.2 },
   tricks: { fine: 0.05, mistake: 0.25, medium: 0.15, large: 0.4 },
 };
 
@@ -164,15 +170,15 @@ interface Ranked {
 }
 
 /**
- * The cards of a decision best first, from the user's side's tricks with each card on each deal.
- * The best card gives up least against the best result of each deal; every card is then set
- * against it deal by deal.
+ * The choices of a decision best first, from the result of each on each deal (the user's side's
+ * tricks or its score: more is better). The best one gives up least against the best result of
+ * each deal; every choice is then set against it deal by deal.
  */
 export function rankCards(
   per: Map<string, Array<number>>,
-  unit: Scored,
-  /** The user's side's score when it takes this many tricks, and the tricks its goal needs. */
-  score: (won: number) => number,
+  /** What the first result gains against the second on a deal. */
+  gain: (first: number, second: number, deal: number) => number,
+  /** The result that reaches the user's goal. */
   need: number,
   mean: Mean = meanOf,
 ): Ranked {
@@ -180,13 +186,12 @@ export function rankCards(
   const cards = [...per].map(([card, won]) => ({
     card,
     won,
-    scores: won.map(score),
     tricks: mean(won).mean,
   }));
-  const top = Array.from({ length: n }, (_, d) => Math.max(...cards.map((c) => c.scores[d])));
+  const top = Array.from({ length: n }, (_, d) => Math.max(...cards.map((c) => c.won[d])));
   const versus = (best: Array<number>) =>
     cards.map((c) => {
-      const given = c.scores.map((s, d) => against(unit, best[d], s));
+      const given = c.won.map((x, d) => gain(best[d], x, d));
       return { ...c, given, ...mean(given) };
     });
   let rows = versus(top);
@@ -197,7 +202,7 @@ export function rankCards(
     if (step > 0 && best.mean >= 0) {
       break;
     }
-    rows = versus(best.scores);
+    rows = versus(best.won);
   }
   rows.sort((x, y) => x.mean - y.mean || y.tricks - x.tricks);
   return {
@@ -305,13 +310,22 @@ export function explain(a: {
   };
 }
 
-/** The user's side's score for the tricks it takes on the whole deal. */
-function scorer(info: Pick<Info, "contract" | "declarer" | "declaring" | "vulnerable">) {
-  const vulnerable = isVulnerable(info.vulnerable, info.declarer);
-  return (won: number) =>
-    info.declaring
-      ? contractScore(info.contract, vulnerable, won)
-      : -contractScore(info.contract, vulnerable, 13 - won);
+/** What each number of declarer's tricks is worth on a deal, all four hands as dealt. */
+function valuer(
+  solver: PlaySolver,
+  info: Pick<Info, "contract" | "declarer" | "declaring" | "vulnerable">,
+  unit: Counted,
+) {
+  const { contract, declarer, declaring } = info;
+  const { strain } = contract;
+  const vulnerable = isVulnerable(info.vulnerable, declarer);
+  const scores = Array.from(
+    { length: 14 },
+    (_, tricks) => (declaring ? 1 : -1) * contractScore(contract, vulnerable, tricks),
+  );
+  const start = { trump: strain === "NT" ? null : strain, leader: nextSeat(declarer) };
+  return (hands: Record<Seat, Hand>) =>
+    worthIn(fieldAround(strain, 13 - solver.leaderEstimate({ ...start, hands })), scores, unit);
 }
 
 async function oddsAt(
@@ -334,12 +348,30 @@ async function oddsAt(
   const need = info.declaring ? info.contract.level + 6 : 8 - info.contract.level;
   const have = info.declaring ? view.won.declarer : view.won.defence;
   const trick = view.sofar.map((p) => p.card);
-  const score = scorer(info);
+  const counted = COUNTED_IN[unit];
+  const valueOf = valuer(solver, info, counted);
+  // The hands on view as dealt: with the cards they have played.
+  const dealt: Record<Seat, Hand> = { N: empty(), E: empty(), S: empty(), W: empty() };
+  for (const v of view.visible) {
+    dealt[v.seat] = { ...v.hand };
+  }
+  for (const { seat, card } of info.cards.slice(0, view.n - 1)) {
+    const suit = SUITS.find((u) => u === card[0]);
+    if (suit && view.visible.some((v) => v.seat === seat)) {
+      dealt[seat][suit] += card[1];
+    }
+  }
   const played = info.cards[view.n - 1]?.card;
 
   const drawn: Array<Array<Drawn>> = [];
   // Per card: the user's side's tricks on each deal drawn.
   const per = new Map<string, Array<number>>();
+  /** Per deal: what declarer's tricks are worth. */
+  const worth: Array<Array<number>> = [];
+  const gain = (first: number, second: number, deal: number) =>
+    info.declaring
+      ? worth[deal][first] - worth[deal][second]
+      : worth[deal][13 - first] - worth[deal][13 - second];
   let loose = 0;
   let mean: Mean = meanOf;
   // With two hidden hands, deals that stand for many that fit are solved.
@@ -384,8 +416,12 @@ async function oddsAt(
         }
       }
       drawn.push(hands);
+      view.hidden.forEach((h, i) => {
+        dealt[h.seat] = hands[i].dealt;
+      });
+      worth.push(valueOf(dealt));
     }
-    return rankCards(per, unit, score, need, mean);
+    return rankCards(per, gain, need, mean);
   };
   // More deals are drawn while the sampling error leaves the played card's verdict open.
   let ranked = await grow(deals);
@@ -393,7 +429,7 @@ async function oddsAt(
   while (
     mine &&
     drawn.length < deals * MAX_GROWTH &&
-    levelOf(mine.loss, BANDS[unit]) !== levelOf(mine.sure, BANDS[unit])
+    levelOf(mine.loss, BANDS[counted]) !== levelOf(mine.sure, BANDS[counted])
   ) {
     ranked = await grow(drawn.length);
     mine = ranked.options.find((o) => o.card === played);
@@ -402,7 +438,7 @@ async function oddsAt(
   const n = drawn.length;
   const best = ranked.options[0];
   const whyOf = (o: Odds["options"][number]) =>
-    o.card !== best.card && levelOf(o.loss, BANDS[unit]) > 0
+    o.card !== best.card && levelOf(o.loss, BANDS[counted]) > 0
       ? explain({
           hidden: view.hidden.map((h) => h.seat),
           drawn,
@@ -416,7 +452,7 @@ async function oddsAt(
   return {
     deals: n,
     loose,
-    unit,
+    unit: counted,
     options: ranked.options,
     seats: view.hidden.map((h, i) => {
       const points = drawn.map((d) => handHcp(d[i].dealt)).sort((x, y) => x - y);

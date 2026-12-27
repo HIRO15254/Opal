@@ -5,11 +5,13 @@
 // hidden cards really lay is never used. The solver is passed in.
 import type { End, Said, Seat } from "../bridge";
 import { contractText, endOf, nextSeat, sameSide, SEATS, SUITS } from "../bridge";
-import type { Scored } from "../score";
-import { against, contractScore, isVulnerable } from "../score";
+import type { Counted, Scored } from "../score";
+import { against, contractScore, COUNTED_IN, isVulnerable } from "../score";
 import type { PlaySolver } from "./dd";
 import { drawer } from "./draw";
 import { isRuled } from "./duty";
+import type { Table } from "./field";
+import { fieldAround, matchpoints, tricksAround } from "./field";
 import type { Certainty, Claim, Hand, Info } from "./info";
 import { CONFIDENCE, fits } from "./info";
 import { ORDER } from "./leads";
@@ -50,7 +52,8 @@ export interface Sim {
   deals: number;
   /** Of those, drawn from the user's hand alone because the claims could not be met together. */
   loose: number;
-  unit: Scored;
+  /** What the gains count: as a board is scored in reviews from before there was a field. */
+  unit: Counted | Scored;
   played: SimContract;
   options: Array<
     SimContract & {
@@ -123,8 +126,14 @@ export interface Run {
   loose: number;
   bids: Array<string>;
   ends: Array<SimContract>;
-  /** The user's side's scores: per call, by deal. */
-  scores: Array<Array<number>>;
+  unit: Counted;
+  /**
+   * What came of each call, by deal: the user's side's score at IMPs, and at matchpoints the share
+   * it gets of them where the other tables are spread over the contracts of all the calls.
+   */
+  results: Array<Array<number>>;
+  /** What the first result gains against the second. */
+  gain: (first: number, second: number) => number;
   /** The mean of such values, corrected for the luck of the draw. */
   mean: Mean;
 }
@@ -137,10 +146,6 @@ interface Likely {
   /** By declarer's tricks. */
   scores: Array<number>;
 }
-
-// The estimates are off by about this many tricks, so each stands for the tricks around it.
-const OFF = 0.6;
-const AROUND = [-2, -1, 0, 1, 2];
 
 // Contracts in the same strain from the same side of the table share their tricks.
 const sameOf = ({ contract, declarer }: End) => contract.strain + declarer;
@@ -156,12 +161,10 @@ function likelyGain(a: Likely | null, b: Likely | null, unit: Scored) {
     if (!c) {
       return [{ score: 0, weight: 1 }];
     }
-    const middle = Math.round(c.tricks);
-    return AROUND.map((step) => {
-      const tricks = Math.min(13, Math.max(0, middle + step));
-      const off = (middle + step - c.tricks) / OFF;
-      return { score: c.scores[tricks], weight: Math.exp((-off * off) / 2) };
-    });
+    return tricksAround(c.tricks).map(({ tricks, weight }) => ({
+      score: c.scores[tricks],
+      weight,
+    }));
   };
   const [xs, ys] = [chances(a), chances(b)];
   let gain = 0;
@@ -175,6 +178,9 @@ function likelyGain(a: Likely | null, b: Likely | null, unit: Scored) {
   });
   return gain / whole;
 }
+
+const minus = (first: number, second: number) => first - second;
+const gainAtImps = (first: number, second: number) => against("imp", first, second);
 
 export async function playCalls(
   solver: PlaySolver,
@@ -308,30 +314,46 @@ export async function playCalls(
       score: meanOf(scores).mean,
     };
   };
+  const counted = COUNTED_IN[unit];
+  const fields = Array.from({ length: counted === "pct" ? deals : 0 }, (_, d) =>
+    results.flatMap(({ ends }): Array<Table> => {
+      const { end, tricks } = ends[d];
+      return end
+        ? fieldAround(end.contract.strain, tricks).map((share, t) => ({
+            score: scoresOf(end)[t],
+            share: share / bids.length,
+          }))
+        : [{ score: 0, share: 1 / bids.length }];
+    }),
+  );
   return {
     deals,
     loose,
     bids,
     ends: results.map(summary),
-    scores: results.map((r) => r.scores),
+    unit: counted,
+    results: results.map(({ scores }) =>
+      counted === "pct" ? scores.map((score, d) => matchpoints(score, fields[d])) : scores,
+    ),
+    gain: counted === "pct" ? minus : gainAtImps,
     mean: kept ? sample.mean() : meanOf,
   };
 }
 
 /** One of the calls of a run as the user's, against the others. */
-export function simOf(run: Run, i: number, call: number, unit: Scored): Sim {
+export function simOf(run: Run, i: number, call: number): Sim {
   return {
     call,
     deals: run.deals,
     loose: run.loose,
-    unit,
+    unit: run.unit,
     played: run.ends[i],
     options: run.bids.flatMap((bid, k) => {
       if (k === i) {
         return [];
       }
       const { mean, error } = run.mean(
-        run.scores[k].map((s, d) => against(unit, s, run.scores[i][d])),
+        run.results[k].map((x, d) => run.gain(x, run.results[i][d])),
       );
       const clear = Math.max(0, Math.abs(mean) - 2 * error);
       return [{ ...run.ends[k], bid, gain: mean, sure: mean < 0 && clear > 0 ? -clear : clear }];
@@ -372,5 +394,5 @@ export async function simulateCall(
     confidence,
     pause,
   );
-  return simOf(run, 0, n, unit);
+  return simOf(run, 0, n);
 }

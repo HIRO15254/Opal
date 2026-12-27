@@ -4,7 +4,7 @@
 import type { Suit } from "../bridge";
 import { partner, SUIT_SYMBOL, SUITS } from "../bridge";
 import type { Scored } from "../score";
-import { amountText } from "../score";
+import { amountText, COUNTED_IN } from "../score";
 import { brokenAt, isRuled, near } from "./duty";
 import type { Hand, Info, Shows } from "./info";
 import { describe, fits, handHcp } from "./info";
@@ -94,7 +94,8 @@ export function judgeCall(
     !meant.some((o) => near(hand, o.shows));
   const broken = duty !== null || misfits;
 
-  const bands = BANDS[unit];
+  const counted = COUNTED_IN[unit];
+  const bands = BANDS[counted];
   // The likeliest call among those about as good as the best one.
   const gains = sim?.options.filter((o) => o.sure > 0) ?? [];
   const most = Math.max(...gains.map((o) => o.gain));
@@ -138,11 +139,11 @@ export function judgeCall(
   const rules = [doubtful ? best : (kept ?? meant[0]), misfits ? meant[0] : null].flatMap(
     (o) => o?.rule ?? [],
   );
-  const size = better ? sizeOf(better.sure, unit) : "none";
+  const size = better ? sizeOf(better.sure, counted) : "none";
   const loss = better
-    ? unit === "mp"
-      ? `${better.bid}と比べて、差し引き${amountText(better.gain, unit)}のディールで悪い結果になります`
-      : `${better.bid}と比べて、平均 ${amountText(better.gain, unit)} 損をします`
+    ? counted === "pct"
+      ? `${better.bid}と比べて、得点率が平均${amountText(better.gain, counted)}下がります`
+      : `${better.bid}と比べて、平均 ${amountText(better.gain, counted)} 損をします`
     : "";
   return {
     call: n,
@@ -155,7 +156,7 @@ export function judgeCall(
           ? `${says(best)}で、この手に合います${cite(best)}。`
           : ""
         : next
-          ? `規則だけでは決まらない場面で、比べた中で次に良い${next.bid}より、${unit === "mp" ? "差し引き" : "平均で"}${amountText(-next.gain, unit)}${unit === "mp" ? "のディールで" : ""}良い結果になるコールです。`
+          ? `規則だけでは決まらない場面で、比べた中で次に良い${next.bid}より、${counted === "pct" ? `得点率が平均${amountText(-next.gain, counted)}高くなる` : `平均で${amountText(-next.gain, counted)}良い結果になる`}コールです。`
           : kept
             ? `${says(kept)}で、この手に合います${cite(kept)}。`
             : "",

@@ -9,6 +9,7 @@ import { ruleById, SAYC } from "../src/lib/review/knowledge";
 import { leadFrom } from "../src/lib/review/leads";
 import { analyseOdds, BANDS, levelOf } from "../src/lib/review/odds";
 import { readBoard } from "../src/lib/review/solved";
+import { COUNTED_IN } from "../src/lib/score";
 import { localSolver } from "../scripts/solver";
 import { chooseCall, menuAt } from "../src/lib/review/system";
 
@@ -34,13 +35,14 @@ const solver = localSolver();
 async function judgeSpot({ board, hero, unit, card }: PlaySpot) {
   const read = readBoard(solver, { ...board, boardNo: 1 }, hero);
   const views = read?.info.views.filter((v) => v.n === card) ?? [];
+  const bands = BANDS[COUNTED_IN[unit]];
   const [odds] = read
     ? (await analyseOdds(solver, { ...read.info, views }, unit, 200)).values()
     : [];
   return {
     view: views[0],
-    levels: new Map(odds?.options.map((o) => [o.card, levelOf(o.loss, BANDS[unit])])),
-    sure: new Map(odds?.options.map((o) => [o.card, levelOf(o.sure, BANDS[unit])])),
+    levels: new Map(odds?.options.map((o) => [o.card, levelOf(o.loss, bands)])),
+    sure: new Map(odds?.options.map((o) => [o.card, levelOf(o.sure, bands)])),
   };
 }
 

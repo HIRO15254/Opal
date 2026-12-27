@@ -4,7 +4,7 @@
 import type { Seat } from "../bridge";
 import type { Grade } from "../review/grade";
 import type { Odds } from "../review/odds";
-import type { Scored } from "../score";
+import type { Counted, Scored } from "../score";
 
 interface Common {
   unit: Scored;
@@ -33,6 +33,8 @@ export interface CallOption {
 
 export interface BidQuestion extends Common {
   kind: "bid";
+  /** What the losses count; questions from before there was a field lack it: the scoring's. */
+  counted?: Counted;
   /** The call the system has the hand make. */
   want: string;
   /** What the user knows, in a sentence. */

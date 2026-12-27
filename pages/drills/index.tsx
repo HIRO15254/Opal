@@ -9,6 +9,7 @@ import { DrillForm } from "../../src/components/drill/DrillForm";
 import { Block, Page } from "../../src/components/ui";
 import { nameOf } from "../../src/lib/drill/spec";
 import { lossText, percent } from "../../src/lib/review/words";
+import { COUNTED_IN } from "../../src/lib/score";
 import type { Props } from "./index.server";
 
 type Drill = Props["drills"][number];
@@ -16,7 +17,7 @@ type Drill = Props["drills"][number];
 const how = (d: Drill) =>
   d.answers === 0
     ? "まだ答えていません"
-    : `${d.answers}問・疑問のない答え ${percent(d.sound / d.answers)}・${lossText(d.loss, d.spec.unit)}`;
+    : `${d.answers}問・疑問のない答え ${percent(d.sound / d.answers)}${d.loss === null ? "" : `・${lossText(d.loss, COUNTED_IN[d.spec.unit])}`}`;
 
 export default function DrillsPage({ drills }: Props) {
   const router = useRouter();

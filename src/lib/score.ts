@@ -4,17 +4,34 @@ import type { Contract, Seat } from "./bridge";
 import { sameSide } from "./bridge";
 
 /**
- * What a loss is counted in. `imp`: IMPs given up on average. `mp`: the share of deals a choice
- * does worse on less the share it does better on (half the matchpoints at stake between two
- * tables). `tricks`: expected tricks, as reviews written before the scoring was used counted.
+ * What a loss is counted in. `imp`: IMPs given up on average. `pct`: the share of the matchpoints
+ * given up against a field. `mp`: the share of deals a choice does worse on less the share it does
+ * better on, as at one other table, in reviews written before there was a field. `tricks`: expected tricks, as the oldest reviews counted.
  */
-export type Unit = "imp" | "mp" | "tricks";
-/** The units a board is judged in now. */
-export type Scored = Exclude<Unit, "tricks">;
+export type Unit = "imp" | "mp" | "pct" | "tricks";
+/** How a board is scored. */
+export type Scored = "imp" | "mp";
+/** What calls and cards are compared in now (review/field.ts). */
+export type Counted = "imp" | "pct";
+export const COUNTED_IN: Record<Scored, Counted> = { imp: "imp", mp: "pct" };
 
-/** A difference in a unit as text: "1.20 IMP", "12%" of the deals, "0.30" tricks. */
-export const amountText = (x: number, unit: Unit) =>
-  unit === "imp" ? `${x.toFixed(2)} IMP` : unit === "mp" ? `${Math.round(x * 100)}%` : x.toFixed(2);
+/** A difference in a unit as text: "1.20 IMP", "6.4%", "12%" of the deals, "0.30" tricks. */
+export function amountText(x: number, unit: Unit): string {
+  switch (unit) {
+    case "imp": {
+      return `${x.toFixed(2)} IMP`;
+    }
+    case "pct": {
+      return `${(x * 100).toFixed(1)}%`;
+    }
+    case "mp": {
+      return `${Math.round(x * 100)}%`;
+    }
+    default: {
+      return x.toFixed(2);
+    }
+  }
+}
 
 /** The unit a tournament's scoring is judged in; total points are judged like IMPs. */
 export const unitOf = (scoring: string): Scored => (scoring === "MP" ? "mp" : "imp");

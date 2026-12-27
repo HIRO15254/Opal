@@ -2,7 +2,7 @@
 // it, the odds of every card, the comparison of every call, and the verdicts they give. The solver
 // is passed in; the server runs it from a queue (backlog.ts).
 import { parseContract, parsePlay, toSeat, toSeatOrNull } from "../bridge";
-import { unitOf } from "../score";
+import { COUNTED_IN, unitOf } from "../score";
 import { judgeCall } from "./calls";
 import type { PlaySolver } from "./dd";
 import { analysePlay } from "./dd";
@@ -21,15 +21,15 @@ import { readCalls } from "./system";
  * Raised whenever the systems, the odds or the verdicts change enough to compute every board
  * again. Reviews Claude wrote are left as they are.
  */
-export const ENGINE = 6;
+export const ENGINE = 7;
 /**
- * The first ENGINE with the odds of today (odds.ts, draw.ts, sample.ts, leads.ts, tricks.wasm): what they gave is taken
+ * The first ENGINE with the odds of today (odds.ts, field.ts, draw.ts, sample.ts, leads.ts, tricks.wasm): what they gave is taken
  * over where the claims are the same, for the odds take most of the time a board does. Set to
  * ENGINE whenever the odds change.
  */
-const ODDS_SINCE = 6;
-/** The same for the comparisons of the calls (sim.ts, draw.ts, sample.ts, system.ts, tricks.wasm). */
-const SIMS_SINCE = 6;
+const ODDS_SINCE = 7;
+/** The same for the comparisons of the calls (sim.ts, field.ts, draw.ts, sample.ts, system.ts, tricks.wasm). */
+const SIMS_SINCE = 7;
 /** Stands for the model in reviews that Claude did not write. */
 export const AUTO = "auto";
 
@@ -54,7 +54,7 @@ export const sameOdds = (
   scoring: string,
 ): boolean =>
   saved.odds.length === info.views.length &&
-  saved.odds.every((o) => o.unit === unitOf(scoring)) &&
+  saved.odds.every((o) => o.unit === COUNTED_IN[unitOf(scoring)]) &&
   JSON.stringify(saved.claims) === JSON.stringify(info.claims);
 
 /** The numbers a saved review was made from that still hold; null when none do. */

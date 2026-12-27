@@ -37,37 +37,42 @@ export const citedIn = (review: Review): Set<string> =>
 
 export const percent = (x: number) => `${Math.round(x * 100)}%`;
 
-/** A loss in words: IMPs on average, the net share of deals at matchpoints, or expected tricks. */
+/** A loss in words. */
 export const lossText = (x: number, unit: Unit) => {
   const amount = amountText(Math.max(0, x), unit);
   return unit === "imp"
     ? `平均 −${amount}`
-    : unit === "mp"
-      ? `差し引き${amount}のディールで負け`
-      : `期待 −${amount}トリック`;
+    : unit === "pct"
+      ? `得点率 −${amount}`
+      : unit === "mp"
+        ? `差し引き${amount}のディールで負け`
+        : `期待 −${amount}トリック`;
 };
 
 export const gainText = (x: number, unit: Unit) =>
   unit === "imp"
     ? `平均 +${amountText(x, unit)}`
-    : unit === "mp"
-      ? `差し引き${amountText(x, unit)}のディールで勝ち`
-      : `期待 +${amountText(x, unit)}トリック`;
+    : unit === "pct"
+      ? `得点率 +${amountText(x, unit)}`
+      : unit === "mp"
+        ? `差し引き${amountText(x, unit)}のディールで勝ち`
+        : `期待 +${amountText(x, unit)}トリック`;
 
-/** A loss as a short figure beside a card: "−1.20 IMP", "−12%", "−0.30". */
+/** A loss as a short figure beside a card: "−1.20 IMP", "−6.4%", "−0.30". */
 export const lossFigure = (x: number, unit: Unit) =>
   x <= 0 ? "0" : `−${amountText(x, unit)}${unit === "tricks" ? "トリック" : ""}`;
 
 /** What a loss counts, for a footnote. */
 export const UNIT_NOTE: Record<Unit, string> = {
-  imp: "損失は、同じディールで推奨カードを出した場合と比べた平均IMPです。",
+  imp: "損失は、推奨カードより平均で何IMP減るかです。",
+  pct: "損失は、推奨カードより得点率が平均でどれだけ下がるかです。ほかの卓も同じコントラクトをプレイし、実際の成績と同じくらい結果がばらつくとみなします。",
   mp: "損失は、推奨カードより悪い結果になるディールの割合から、良い結果になる割合を引いたものです。",
   tricks: "損失は期待トリックの差です。",
 };
 
 /** What a doubtful card gives up on average; "" when that is not clear of the sampling error. */
 export const costOfCard = (p: Pick<Review["play"][number], "loss" | "sure" | "unit">) =>
-  p.sure > 0 ? lossFigure(p.loss, p.unit ?? "tricks") : "";
+  p.sure > 0 ? `${p.unit === "pct" ? "得点率 " : ""}${lossFigure(p.loss, p.unit ?? "tricks")}` : "";
 
 /** The longest question about a decision, in characters. */
 export const QUESTION_MAX = 500;

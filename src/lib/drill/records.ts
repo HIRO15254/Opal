@@ -2,6 +2,7 @@
 import { drillAnswers, drillQuestions, drills } from "@schema";
 import { and, asc, count, db, desc, eq, gt, inArray, lt, sql } from "void/db";
 import { DOUBTFUL_GRADES } from "../review/grade";
+import type { Unit } from "../score";
 import type { Looked } from "./looked";
 
 const own = (userId: string, l: Looked) =>
@@ -25,6 +26,8 @@ export const listAnswers = (userId: string, l: Looked, n: number) =>
       choice: drillAnswers.choice,
       grade: drillAnswers.grade,
       loss: drillAnswers.loss,
+      /** What the loss counts: questions from before there was a field have the scoring's. */
+      unit: sql<Unit>`coalesce(${part("$.odds.unit")}, ${part("$.counted")}, ${part("$.unit")})`,
       day,
       kind: part<"bid" | "lead">("$.kind"),
       deal: part<string>("$.deal"),

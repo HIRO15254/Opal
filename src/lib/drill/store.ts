@@ -209,10 +209,14 @@ export const listDrills = (userId: string) =>
       spec: drills.spec,
       answers: count(drillAnswers.id),
       sound: sql<number>`coalesce(sum(${drillAnswers.grade} in ${SOUND}), 0)`,
-      loss: sql<number>`coalesce(avg(${drillAnswers.loss}), 0)`,
+      // Questions from before there was a field have a loss of another kind (score.ts).
+      loss: sql<
+        number | null
+      >`avg(case when coalesce(json_extract(${drillQuestions.question}, '$.odds.unit'), json_extract(${drillQuestions.question}, '$.counted'), json_extract(${drillQuestions.question}, '$.unit')) = 'mp' then null else ${drillAnswers.loss} end)`,
     })
     .from(drills)
     .leftJoin(drillAnswers, eq(drillAnswers.drillId, drills.id))
+    .leftJoin(drillQuestions, eq(drillAnswers.questionId, drillQuestions.id))
     .where(eq(drills.userId, userId))
     .groupBy(drills.id)
     .orderBy(

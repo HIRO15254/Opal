@@ -82,7 +82,7 @@ const Cards = z.array(
     verdict: z.enum(VERDICTS),
     loss: z.number(),
     sure: z.number(),
-    unit: z.enum(["imp", "mp", "tricks"]).nullable(),
+    unit: z.enum(["imp", "mp", "pct", "tricks"]).nullable(),
   }),
 );
 

@@ -76,7 +76,7 @@ function Row({ answer: a, looked }: { answer: Answer; looked: Looked }) {
             )}
           </Text>
           <Text span fz="sm" style={{ whiteSpace: "nowrap" }}>
-            {a.loss > 0 && lossFigure(a.loss, a.spec.unit)}
+            {a.loss > 0 && lossFigure(a.loss, a.unit)}
           </Text>
         </Group>
       }
