@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { parseDeal } from "../src/lib/bridge";
 import { dealFor } from "../src/lib/drill/deal";
@@ -11,13 +10,11 @@ import type { PlaySolver } from "../src/lib/review/dd";
 import { DOUBTFUL_GRADES } from "../src/lib/review/grade";
 import { handHcp } from "../src/lib/review/info";
 import { mulberry } from "../src/lib/review/odds";
-import { startSolver } from "../src/lib/review/solver";
+import { localSolver } from "../scripts/solver";
 
 let solver: PlaySolver;
 beforeAll(() => {
-  solver = startSolver(
-    new WebAssembly.Module(readFileSync(new URL("../src/lib/review/dds.wasm", import.meta.url))),
-  );
+  solver = localSolver();
 });
 
 const bid = (more: Partial<BidSpec> = {}): BidSpec => ({

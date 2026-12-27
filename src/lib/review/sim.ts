@@ -8,18 +8,25 @@ import { contractText, endOf, nextSeat, sameSide, SEATS, SUITS } from "../bridge
 import type { Scored } from "../score";
 import { against, contractScore, isVulnerable } from "../score";
 import type { PlaySolver } from "./dd";
+import { drawer } from "./draw";
 import { isRuled } from "./duty";
 import type { Certainty, Claim, Hand, Info } from "./info";
 import { CONFIDENCE, fits } from "./info";
 import { ORDER } from "./leads";
 import type { Pause } from "./odds";
-import { drawer, hash, leaderTricks, meanOf, mulberry } from "./odds";
+import { hash, mulberry } from "./odds";
+import type { Mean } from "./sample";
+import { meanOf, pointLikeness, sampler } from "./sample";
 import type { Option } from "./system";
 import { chooseCall, menuAt } from "./system";
 
 /** Deals drawn for a call, and how many calls are set against the user's. */
-const DEALS = 80;
+const DEALS = 120;
 const OTHERS = 2;
+// Deals whose tricks are estimated, for each one solved.
+const POOL = 8;
+// Deals this part of the usual distance apart in an expected gain are taken as alike.
+const ALIKE = 0.2;
 // An auction the systems do not bring to an end is cut off here.
 const LONGEST = 40;
 
@@ -118,12 +125,62 @@ export interface Run {
   ends: Array<SimContract>;
   /** The user's side's scores: per call, by deal. */
   scores: Array<Array<number>>;
+  /** The mean of such values, corrected for the luck of the draw. */
+  mean: Mean;
+}
+
+/** Declarer's tricks and the user's side's score in a contract, before it is solved. */
+interface Likely {
+  /** The strain and declarer: contracts that share them share their tricks. */
+  same: string;
+  tricks: number;
+  /** By declarer's tricks. */
+  scores: Array<number>;
+}
+
+// The estimates are off by about this many tricks, so each stands for the tricks around it.
+const OFF = 0.6;
+const AROUND = [-2, -1, 0, 1, 2];
+
+// Contracts in the same strain from the same side of the table share their tricks.
+const sameOf = ({ contract, declarer }: End) => contract.strain + declarer;
+const playAt = ({ contract, declarer }: End, hands: Record<Seat, Hand>) => ({
+  trump: contract.strain === "NT" ? null : contract.strain,
+  leader: nextSeat(declarer),
+  hands,
+});
+
+/** What the first contract may be expected to gain against the second. */
+function likelyGain(a: Likely | null, b: Likely | null, unit: Scored) {
+  const chances = (c: Likely | null) => {
+    if (!c) {
+      return [{ score: 0, weight: 1 }];
+    }
+    const middle = Math.round(c.tricks);
+    return AROUND.map((step) => {
+      const tricks = Math.min(13, Math.max(0, middle + step));
+      const off = (middle + step - c.tricks) / OFF;
+      return { score: c.scores[tricks], weight: Math.exp((-off * off) / 2) };
+    });
+  };
+  const [xs, ys] = [chances(a), chances(b)];
+  let gain = 0;
+  let whole = 0;
+  xs.forEach((x, i) => {
+    for (const y of a && a.same === b?.same ? [ys[i]] : ys) {
+      const weight = x.weight * y.weight;
+      gain += weight * against(unit, x.score, y.score);
+      whole += weight;
+    }
+  });
+  return gain / whole;
 }
 
 export async function playCalls(
   solver: PlaySolver,
   spot: Spot,
   bids: Array<string>,
+  unit: Scored,
   deals = DEALS,
   confidence: Record<Certainty, number> = CONFIDENCE,
   pause?: Pause,
@@ -132,7 +189,7 @@ export async function playCalls(
   const n = before.length + 1;
   const mine = new Set(SUITS.flatMap((u) => spot.mine[u].split("").map((r) => u + r)));
   const others = SEATS.filter((s) => s !== hero);
-  const { drawn, loose } = drawer(
+  const { more, handsOf } = drawer(
     {
       unseen: SUITS.flatMap((u) => ORDER.split("").map((r) => u + r)).filter((c) => !mine.has(c)),
       hidden: others.map((seat) => ({ seat, left: 13, played: [], out: [] })),
@@ -141,69 +198,123 @@ export async function playCalls(
     spot.claims,
     confidence,
     mulberry(hash(`${spot.key}@${n}`)),
-  )(deals);
+  );
+  // The first deals are solved. The others are only bid and their tricks estimated: how far the
+  // estimates of the solved ones lie from those of all is what chance has given them.
+  // Deals that do not keep to the claims say nothing about those that do.
+  const drawn = more(deals);
+  const rest = more(deals * (POOL - 1));
+  const loose = drawn.filter((d) => d.loose).length;
+  const kept = loose === 0 && !rest.some((d) => d.loose);
+  if (kept) {
+    drawn.push(...rest);
+  }
 
   const results = bids.map(() => ({
+    /** How many of all the auctions end in a contract. */
+    reached: new Map<string, number>(),
     scores: [] as Array<number>,
     ends: [] as Array<{ text: string; end: End | null; tricks: number }>,
   }));
-  for (const hands of drawn) {
+  // Declarer's tricks on the last deal with the same strain and declarer.
+  const lately = new Map<string, number>();
+  const tables = new Map<string, Array<number>>();
+  const scoresOf = ({ contract, declarer }: End) => {
+    const text = contractText(contract) + declarer;
+    const known = tables.get(text);
+    if (known) {
+      return known;
+    }
+    const sign = sameSide(declarer, hero) ? 1 : -1;
+    const scores = Array.from(
+      { length: 14 },
+      (_, tricks) =>
+        sign * contractScore(contract, isVulnerable(spot.vulnerable, declarer), tricks),
+    );
+    tables.set(text, scores);
+    return scores;
+  };
+  const played: Array<{ hands: Record<Seat, Hand>; ends: Array<End | null> }> = [];
+  /** By deal, what each call may be expected to gain against each before it. */
+  const likely: Array<Array<number>> = [];
+  for (const deal of drawn) {
     await pause?.();
-    const all: Record<Seat, Hand> = { N: spot.mine, E: spot.mine, S: spot.mine, W: spot.mine };
-    others.forEach((seat, i) => {
-      all[seat] = hands[i].left;
+    const hands: Record<Seat, Hand> = { N: spot.mine, E: spot.mine, S: spot.mine, W: spot.mine };
+    handsOf(deal).forEach((h, i) => {
+      hands[others[i]] = h.left;
     });
-    // Contracts in the same strain from the same side of the table share their tricks.
-    const solved = new Map<string, number>();
-    bids.forEach((bid, i) => {
-      const end = endOf(playOut([...before, { seat: hero, text: bid }], hero, all));
+    const ends = bids.map((bid) =>
+      endOf(playOut([...before, { seat: hero, text: bid }], hero, hands)),
+    );
+    played.push({ hands, ends });
+    ends.forEach((end, i) => {
+      const { reached } = results[i];
+      const text = end ? contractText(end.contract) + end.declarer : "";
+      reached.set(text, (reached.get(text) ?? 0) + 1);
+    });
+    const about = new Map<string, number>();
+    const guesses = ends.map((end): Likely | null => {
+      if (!end) {
+        return null;
+      }
+      const same = sameOf(end);
+      const tricks = about.get(same) ?? 13 - solver.leaderEstimate(playAt(end, hands));
+      about.set(same, tricks);
+      return { same, tricks, scores: scoresOf(end) };
+    });
+    likely.push(guesses.flatMap((x, i) => guesses.slice(0, i).map((y) => likelyGain(x, y, unit))));
+  }
+  // How alike two deals are goes by what the calls may be expected to gain on them.
+  const scales = likely[0].map((_, k) => {
+    const mean = likely.reduce((sum, x) => sum + x[k], 0) / likely.length;
+    const spread = likely.reduce((sum, x) => sum + (x[k] - mean) ** 2, 0) / likely.length;
+    return spread > 0 ? ALIKE / Math.sqrt(spread) : 0;
+  });
+  const sample = sampler(pointLikeness(), likely.length);
+  sample.add(likely.map((x) => x.map((gain, k) => gain * scales[k])));
+  sample.takeFirst(deals);
+  for (const { hands, ends } of played.slice(0, deals)) {
+    await pause?.();
+    const took = new Map<string, number>();
+    ends.forEach((end, i) => {
       if (!end) {
         results[i].scores.push(0);
         results[i].ends.push({ text: "", end, tricks: 0 });
         return;
       }
-      const { contract, declarer } = end;
-      const key = contract.strain + declarer;
+      const same = sameOf(end);
       const tricks =
-        solved.get(key) ??
-        13 -
-          leaderTricks(
-            solver,
-            contract.strain === "NT" ? null : contract.strain,
-            nextSeat(declarer),
-            all,
-          );
-      solved.set(key, tricks);
-      const score = contractScore(contract, isVulnerable(spot.vulnerable, declarer), tricks);
-      results[i].scores.push(sameSide(declarer, hero) ? score : -score);
-      results[i].ends.push({ text: contractText(contract) + declarer, end, tricks });
+        took.get(same) ??
+        13 - solver.leaderTricks(playAt(end, hands), 13 - (lately.get(same) ?? 7));
+      took.set(same, tricks);
+      lately.set(same, tricks);
+      results[i].scores.push(scoresOf(end)[tricks]);
+      results[i].ends.push({ text: contractText(end.contract) + end.declarer, end, tricks });
     });
   }
 
   // The contract an auction most often ends in stands for it.
-  const summary = ({ ends, scores }: (typeof results)[number]): SimContract => {
-    const counts = new Map<string, number>();
-    for (const e of ends) {
-      counts.set(e.text, (counts.get(e.text) ?? 0) + 1);
-    }
-    const [most, count] = [...counts].reduce((x, y) => (y[1] > x[1] ? y : x));
-    const same = ends.filter((e) => e.text === most);
-    const end = same[0].end;
+  const summary = ({ reached, ends, scores }: (typeof results)[number]): SimContract => {
+    const often = (e: { text: string }) => reached.get(e.text) ?? 0;
+    const most = ends.reduce((x, y) => (often(y) > often(x) ? y : x));
+    const same = ends.filter((e) => e.text === most.text);
+    const { end } = most;
     return {
       contract: end ? contractText(end.contract) : "Pass",
       declarer: end?.declarer ?? hero,
-      share: count / ends.length,
-      make: end ? same.filter((e) => e.tricks >= end.contract.level + 6).length / count : 0,
+      share: often(most) / drawn.length,
+      make: end ? same.filter((e) => e.tricks >= end.contract.level + 6).length / same.length : 0,
       tricks: meanOf(same.map((e) => e.tricks)).mean,
       score: meanOf(scores).mean,
     };
   };
   return {
-    deals: drawn.length,
+    deals,
     loose,
     bids,
     ends: results.map(summary),
     scores: results.map((r) => r.scores),
+    mean: kept ? sample.mean() : meanOf,
   };
 }
 
@@ -219,7 +330,7 @@ export function simOf(run: Run, i: number, call: number, unit: Scored): Sim {
       if (k === i) {
         return [];
       }
-      const { mean, error } = meanOf(
+      const { mean, error } = run.mean(
         run.scores[k].map((s, d) => against(unit, s, run.scores[i][d])),
       );
       const clear = Math.max(0, Math.abs(mean) - 2 * error);
@@ -256,6 +367,7 @@ export async function simulateCall(
       claims: info.claims,
     },
     [info.calls[n - 1].text, ...choice.others],
+    unit,
     deals,
     confidence,
     pause,

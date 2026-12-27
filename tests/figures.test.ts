@@ -1,10 +1,8 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import { figuresOf } from "../src/lib/review/figures";
-import { startSolver } from "../src/lib/review/solver";
+import { localSolver } from "../scripts/solver";
 
-const wasm = readFileSync(new URL("../src/lib/review/dds.wasm", import.meta.url));
-const solver = startSolver(new WebAssembly.Module(wasm));
+const solver = localSolver();
 const board = {
   boardNo: 1,
   dealer: "S",

@@ -1,6 +1,6 @@
-import { Dds, loadDds } from "bridge-dds";
 import { describe, expect, it } from "vite-plus/test";
 import type { Seat } from "../src/lib/bridge";
+import { localSolver } from "../scripts/solver";
 import { nextSeat } from "../src/lib/bridge";
 import { judgeCall } from "../src/lib/review/calls";
 import { gradeOfCall, gradesOf, tallyOf } from "../src/lib/review/grade";
@@ -174,7 +174,7 @@ describe("規則が1つに決めるコール", () => {
   });
 });
 
-const dds = new Dds(await loadDds());
+const dds = localSolver();
 describe("規則の表が知らないこと", () => {
   it("意味を読めないコールには評価を付けない", () => {
     // 1H and then 5C: neither the card nor natural bidding says what it is.

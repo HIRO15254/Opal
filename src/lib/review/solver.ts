@@ -1,15 +1,17 @@
-// The double dummy solver without its JavaScript: bridge-dds decodes its WebAssembly from text and
+// The double dummy solver DDS without its JavaScript: bridge-dds decodes its WebAssembly from text and
 // compiles it when it is loaded, which Cloudflare Workers do not allow, and its loader does not
 // start there. So the server has the same WebAssembly as a file (dds.wasm, taken from bridge-dds;
-// a test holds the two together) and calls the functions the app needs here. Pure.
-import type { PlaySolver, Solver } from "./dd";
+// a test holds the two together) and calls the functions the app needs here. The simulations have a
+// faster one (tricks.ts), which comes along. Pure.
+import type { Dds } from "bridge-dds";
+import type { Solver } from "./dd";
+import { startTricks } from "./tricks";
 
 const INT = 4;
 const PAGE = 65_536;
 // The C structures of DDS's dll.h: where their parts start, in bytes.
 const DEAL = { trump: 0, first: 4, suit: 8, rank: 20, cards: 32, size: 112 };
 const TRACE = { count: 0, cards: 4, size: 112 };
-const FUTURE = { nodes: 0, cards: 4, suit: 8, rank: 60, equals: 112, score: 164, size: 216 };
 const SOLVED = { count: 0, tricks: 4, size: 216 };
 const TABLE = { cards: 80, size: 80 };
 const PAR = { count: 0, score: 4, contracts: 8, each: 10, size: 108 };
@@ -17,14 +19,13 @@ const STRAINS = 5;
 const HANDS = 4;
 
 type Raw = (...args: Array<number>) => number;
-type DealPbn = Parameters<PlaySolver["SolveBoardPBN"]>[0];
+type DealPbn = Parameters<Dds["AnalysePlayPBN"]>[0];
 
 // The exports of dds.wasm the solver is run by; the test starts it, so a change of theirs shows.
 interface Exports {
   memory: WebAssembly.Memory;
   malloc: Raw;
   free: Raw;
-  SolveBoardPBN: Raw;
   AnalysePlayPBN: Raw;
   CalcDDtablePBN: Raw;
   DealerPar: Raw;
@@ -33,7 +34,7 @@ interface Exports {
   __wasm_call_ctors: Raw;
 }
 const isExports = (v: WebAssembly.Exports): v is WebAssembly.Exports & Exports =>
-  "SolveBoardPBN" in v && "memory" in v;
+  "AnalysePlayPBN" in v && "memory" in v;
 
 const never = (name: string) => () => {
   throw new Error(`The solver stopped at ${name}`);
@@ -45,8 +46,8 @@ const check = (code: number) => {
   }
 };
 
-/** Starts the solver from its compiled WebAssembly. */
-export function startSolver(compiled: WebAssembly.Module): Solver {
+/** Starts the solvers from dds.wasm and tricks.wasm (tricks.ts), compiled. */
+export function startSolver(dds: WebAssembly.Module, tricks: WebAssembly.Module): Solver {
   let memory: WebAssembly.Memory | null = null;
   const view = () => {
     if (!memory) {
@@ -54,7 +55,7 @@ export function startSolver(compiled: WebAssembly.Module): Solver {
     }
     return new DataView(memory.buffer);
   };
-  const instance = new WebAssembly.Instance(compiled, {
+  const instance = new WebAssembly.Instance(dds, {
     env: {
       __cxa_throw: never("an exception"),
       __assert_fail: never("an assertion"),
@@ -88,7 +89,7 @@ export function startSolver(compiled: WebAssembly.Module): Solver {
   if (!isExports(exports)) {
     throw new Error("dds.wasm is not the solver");
   }
-  const { malloc, free, SolveBoardPBN: solve, AnalysePlayPBN: analyse } = exports;
+  const { malloc, free, AnalysePlayPBN: analyse } = exports;
   const { CalcDDtablePBN: calculate, DealerPar: par } = exports;
   memory = exports.memory;
   exports.emscripten_stack_init();
@@ -134,20 +135,7 @@ export function startSolver(compiled: WebAssembly.Module): Solver {
     }
   };
   return {
-    SolveBoardPBN: (deal, target, solutions, mode) =>
-      within([DEAL.size, FUTURE.size], (at, out) => {
-        setDeal(at, deal);
-        check(solve(at, target, solutions, mode, out, 0));
-        const cards = getInt(out + FUTURE.cards);
-        return {
-          nodes: getInt(out + FUTURE.nodes),
-          cards,
-          suit: getInts(out + FUTURE.suit, cards),
-          rank: getInts(out + FUTURE.rank, cards),
-          equals: getInts(out + FUTURE.equals, cards),
-          score: getInts(out + FUTURE.score, cards),
-        };
-      }),
+    ...startTricks(tricks),
     AnalysePlayPBN: (deal, trace) =>
       within([DEAL.size, TRACE.size, SOLVED.size], (at, cards, out) => {
         setDeal(at, deal);

@@ -100,9 +100,15 @@
   見えない手の推定とダブルダミー（`src/lib/review/figures.ts`。1ボード1秒ほど）は、評価のすぐあとに同じキューで計算して
   `board_figures` に保存する。コントラクトやビッドの記録がなく評価できないボードにもある。評価だけが済んでいるボードには、
   評価を計算し直さずにこれだけを足す。計算の中身を変えたら `FIGURES` を上げる（いつも Worker が計算し直す）。
-  時間の大半はカードの確率（1ボード平均で30秒ほど、重いと2分）なので、前提（claims）が同じボードでは前の計算を引き継ぐ。
-  `odds.ts`・`leads.ts`・`dds.wasm` の計算を変えたら、`ENGINE` と一緒に `solved.ts` の `ODDS_SINCE` も同じ値に上げる。
-  ソルバーは `dds.wasm` を `src/lib/review/solver.ts` が直接動かす。bridge-dds 付属の読み込みコードは、開発サーバーでは動いても
+  時間の大半はカードの確率とコールの比較（1ボード平均で合わせて6秒ほど、重いと20秒）なので、前提（claims）が同じボードでは前の計算を引き継ぐ。
+  `odds.ts`・`draw.ts`・`sample.ts`・`leads.ts`・`tricks.wasm` の計算を変えたら、`ENGINE` と一緒に `solved.ts` の `ODDS_SINCE` も
+  （コールの比較 `sim.ts` が変わるなら `SIMS_SINCE` も）同じ値に上げる。
+  シミュレーションは、条件に合うディールを数え上げて配り（`draw.ts`）、カードでは解く数の10倍を配って全体をよく代表するものだけを
+  解く（`sample.ts`。残り6枚以下は全部解く）。コールでは解く数の8倍をビッドさせ、小さなネットで見積もったトリック数で偶然の偏りを直す。
+  変えたときは、種を変えて繰り返したときのばらつきと時間、多く配った答えとの差で比べる（1回の答えの違いは偶然と区別できない）。
+  シミュレーションのダブルダミーは `tricks.wasm`（`src/lib/review/tricks.ts`）。元のソースとネットは `scripts/solver/` にあり、
+  `bash scripts/solver/build.sh`（Docker が必要）で作り直す。リプレイの解析とダブルダミー表は DDS の `dds.wasm`。
+  どちらも `src/lib/review/solver.ts` が直接動かす。bridge-dds 付属の読み込みコードは、開発サーバーでは動いても
   本番の Workers では動かない。bridge-dds はテストと型だけに使う。上げたら `tests/solver.test.ts` が落ちるので `dds.wasm` も取り出し直す。
   判定は `src/lib/review/solved.ts` が Claude のレビューと同じ形（`Review`、`model` は `AUTO`）で作る。規則や判定を変えたら同じ
   ファイルの `ENGINE` を上げる（Claude が書いたものは残る）。画面は `src/components/Checks.tsx` が残りを尋ね、進むと表示を更新する。

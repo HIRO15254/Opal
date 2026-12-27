@@ -3,14 +3,17 @@
 // board's scoring. How the hidden cards really lay is never used. The solver is passed in, so
 // this runs in the browser worker and in tests.
 import type { Seat, Suit } from "../bridge";
-import { nextSeat, sameSide, SEATS, SUITS } from "../bridge";
+import { SUITS } from "../bridge";
 import type { Scored, Unit } from "../score";
 import { against, contractScore, isVulnerable } from "../score";
 import type { PlaySolver } from "./dd";
-import type { Certainty, Claim, Hand, Info, View } from "./info";
-import { CONFIDENCE, fits, handHcp, loosened } from "./info";
+import type { Deal, Drawn } from "./draw";
+import { drawer, empty } from "./draw";
+import type { Certainty, Hand, Info, View } from "./info";
+import { CONFIDENCE, handHcp } from "./info";
 import type { Agreement } from "./leads";
-import { ORDER } from "./leads";
+import type { Mean } from "./sample";
+import { lookLikeness, meanOf, placeOf, sampler } from "./sample";
 
 /**
  * About the decision with what was known, never about how it turned out. Cards get theirs from
@@ -126,15 +129,13 @@ export function sizeOf(sure: number, unit: Unit): Severity {
         : "none";
 }
 
-const LOW = "23456789TJQKA";
-// Shuffles tried per decision before the claims are dropped, and per set of claims taken as true.
-const MAX_TRIES = 1_500_000;
-const PER_BELIEF = 20_000;
 // While the sampling error leaves the played card's verdict open, up to this many times the
 // deals asked for are drawn.
 const MAX_GROWTH = 4;
-
-const empty = (): Hand => ({ S: "", H: "", D: "", C: "" });
+// Deals drawn for each one solved: those are chosen that stand for all of them (sample.ts).
+const OTHERS = 10;
+// With this many cards left or fewer all are solved, which takes less time than to choose.
+const FEW = 6;
 
 export function mulberry(seed: number) {
   let a = seed;
@@ -150,217 +151,11 @@ export function mulberry(seed: number) {
 export const hash = (text: string) =>
   text.split("").reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16_777_619), 2_166_136_261);
 
-export interface Drawn {
-  /** The cards a hidden hand still holds, and the hand as dealt. */
-  left: Hand;
-  dealt: Hand;
-}
-
-/**
- * Draws deals of the unseen cards to the hidden hands, as many as asked for at each call. Each
- * claim is taken as true with its confidence, otherwise as nearly true (loosened), and deals are
- * redrawn until they fit; cards seen always hold. `loose` counts the deals drawn after the claims were
- * given up.
- */
-export function drawer(
-  view: Pick<View, "unseen" | "hidden" | "claims">,
-  claims: Array<Claim>,
-  confidence: Record<Certainty, number>,
-  rand: () => number,
-) {
-  const unseen = SUITS.flatMap((suit) =>
-    ORDER.split("").flatMap((rank) => (view.unseen.includes(suit + rank) ? [{ suit, rank }] : [])),
-  );
-  const shown = view.hidden.map((h) => {
-    const hand = empty();
-    for (const suit of SUITS) {
-      hand[suit] = ORDER.split("")
-        .filter((r) => h.played.includes(suit + r))
-        .join("");
-    }
-    return hand;
-  });
-  const about = claims.flatMap((claim) => {
-    const i = view.hidden.findIndex((h) => h.seat === claim.seat);
-    return i >= 0 && view.claims.includes(claim.id)
-      ? [{ i, claim, loose: loosened(claim.shows) }]
-      : [];
-  });
-  const owners = view.hidden.flatMap((h, i) => Array.from({ length: h.left }, () => i));
-
-  const attempt = (): Array<Drawn> | null => {
-    for (let i = owners.length - 1; i > 0; i--) {
-      const j = Math.floor(rand() * (i + 1));
-      [owners[i], owners[j]] = [owners[j], owners[i]];
-    }
-    const hands = view.hidden.map(() => ({ left: empty(), dealt: empty() }));
-    unseen.forEach((c, j) => {
-      hands[owners[j]].left[c.suit] += c.rank;
-    });
-    for (const [i, h] of view.hidden.entries()) {
-      const { left, dealt } = hands[i];
-      if (h.out.some((u) => left[u] !== "")) {
-        return null;
-      }
-      for (const suit of SUITS) {
-        const all = left[suit] + shown[i][suit];
-        dealt[suit] = shown[i][suit]
-          ? ORDER.split("")
-              .filter((r) => all.includes(r))
-              .join("")
-          : all;
-      }
-    }
-    return hands;
-  };
-
-  let tries = 0;
-  return (deals: number) => {
-    const drawn: Array<Array<Drawn>> = [];
-    let loose = 0;
-    while (drawn.length < deals) {
-      const strict = tries < MAX_TRIES;
-      const on = strict
-        ? about.map((x) => ({
-            i: x.i,
-            shows: rand() < confidence[x.claim.certainty] ? x.claim.shows : x.loose,
-          }))
-        : [];
-      for (let k = 0; k < PER_BELIEF; k++) {
-        tries++;
-        const hands = attempt();
-        if (hands && on.every((x) => fits(hands[x.i].dealt, x.shows))) {
-          drawn.push(hands);
-          loose += strict ? 0 : 1;
-          break;
-        }
-      }
-    }
-    return { drawn, loose };
-  };
-}
-
 /**
  * Called between the deals: the server lets other requests have a turn, and its clock only moves on
  * when it does.
  */
 export type Pause = () => Promise<void>;
-
-/** The cards still held, the current trick and who led it. */
-interface Position {
-  trump: Suit | null;
-  leader: Seat;
-  /** Cards played to the current trick, from the leader on. */
-  trick: Array<string>;
-  hands: Record<Seat, Hand>;
-}
-
-const pbn = (hands: Record<Seat, Hand>) =>
-  `N:${SEATS.map((s) => SUITS.map((u) => hands[s][u]).join(".")).join(" ")}`;
-
-/** The card that wins a full trick. */
-function winning(trick: Array<string>, trump: Suit | null) {
-  return trick.reduce((best, c) => {
-    if ((c[0] === trump) !== (best[0] === trump)) {
-      return c[0] === trump ? c : best;
-    }
-    return c[0] === best[0] && LOW.indexOf(c[1]) > LOW.indexOf(best[1]) ? c : best;
-  });
-}
-
-/**
- * Per legal card of the player to move: the tricks that player's side still takes, the current
- * trick included. When every legal card is equivalent the solver does not search and scores
- * them -2, so the card is played and the rest solved.
- */
-function solve(solver: PlaySolver, p: Position): Map<string, number> {
-  const inSuit = [0, 0, 0];
-  const inRank = [0, 0, 0];
-  p.trick.forEach((c, i) => {
-    inSuit[i] = "SHDC".indexOf(c[0]);
-    inRank[i] = LOW.indexOf(c[1]) + 2;
-  });
-  const solved = solver.SolveBoardPBN(
-    {
-      trump: p.trump ? SUITS.indexOf(p.trump) : 4,
-      first: SEATS.indexOf(p.leader),
-      currentTrickSuit: inSuit,
-      currentTrickRank: inRank,
-      remainCards: pbn(p.hands),
-    },
-    -1, // no target: find the maximum
-    3, // every legal card with its score
-    0,
-  );
-  // `equals` holds the equivalent lower cards, one bit per rank.
-  const scores = new Map<string, number>();
-  for (let j = 0; j < solved.cards; j++) {
-    const suit = SUITS[solved.suit[j]];
-    scores.set(suit + LOW[solved.rank[j] - 2], solved.score[j]);
-    for (let r = 2; r <= 14; r++) {
-      if (solved.equals[j] & (1 << r)) {
-        scores.set(suit + LOW[r - 2], solved.score[j]);
-      }
-    }
-  }
-  if (solved.cards !== 1 || solved.score[0] !== -2) {
-    return scores;
-  }
-  const value = afterPlaying(solver, p, SUITS[solved.suit[0]], LOW[solved.rank[0] - 2]);
-  return new Map([...scores.keys()].map((c) => [c, value]));
-}
-
-/** The tricks the side of the player to move still takes once it plays the card. */
-function afterPlaying(solver: PlaySolver, p: Position, suit: Suit, rank: string): number {
-  const mover = nextSeat(p.leader, p.trick.length);
-  const left = SUITS.reduce((n, u) => n + p.hands[mover][u].length, 0);
-  const hands = {
-    ...p.hands,
-    [mover]: { ...p.hands[mover], [suit]: p.hands[mover][suit].replace(rank, "") },
-  };
-  const trick = [...p.trick, suit + rank];
-  // The next player in a trick is always an opponent: it takes the rest of the tricks.
-  if (trick.length < 4) {
-    return left - Math.max(...solve(solver, { ...p, trick, hands }).values());
-  }
-  const winner = nextSeat(p.leader, trick.indexOf(winning(trick, p.trump)));
-  const ours = sameSide(winner, mover);
-  if (left === 1) {
-    return ours ? 1 : 0;
-  }
-  const next = Math.max(
-    ...solve(solver, { trump: p.trump, leader: winner, trick: [], hands }).values(),
-  );
-  return ours ? 1 + next : left - 1 - next;
-}
-
-/** The most tricks the side on lead takes with all four hands in view, each holding 13 cards. */
-export function leaderTricks(
-  solver: PlaySolver,
-  trump: Suit | null,
-  leader: Seat,
-  hands: Record<Seat, Hand>,
-): number {
-  return solver.SolveBoardPBN(
-    {
-      trump: trump ? SUITS.indexOf(trump) : 4,
-      first: SEATS.indexOf(leader),
-      currentTrickSuit: [0, 0, 0],
-      currentTrickRank: [0, 0, 0],
-      remainCards: pbn(hands),
-    },
-    -1, // no target: find the maximum
-    1, // one of the best cards is enough
-    1, // always search, also when the leader's cards are all equivalent
-  ).score[0];
-}
-
-/** The mean of the values and its standard error. */
-export function meanOf(values: Array<number>) {
-  const n = values.length;
-  const mean = values.reduce((sum, x) => sum + x, 0) / n;
-  return { mean, error: Math.sqrt(values.reduce((sum, x) => sum + (x - mean) ** 2, 0)) / n };
-}
 
 interface Ranked {
   options: Odds["options"];
@@ -379,19 +174,20 @@ export function rankCards(
   /** The user's side's score when it takes this many tricks, and the tricks its goal needs. */
   score: (won: number) => number,
   need: number,
+  mean: Mean = meanOf,
 ): Ranked {
   const n = per.values().next().value?.length ?? 0;
   const cards = [...per].map(([card, won]) => ({
     card,
     won,
     scores: won.map(score),
-    tricks: won.reduce((sum, w) => sum + w, 0) / n,
+    tricks: mean(won).mean,
   }));
   const top = Array.from({ length: n }, (_, d) => Math.max(...cards.map((c) => c.scores[d])));
   const versus = (best: Array<number>) =>
     cards.map((c) => {
       const given = c.scores.map((s, d) => against(unit, best[d], s));
-      return { ...c, given, ...meanOf(given) };
+      return { ...c, given, ...mean(given) };
     });
   let rows = versus(top);
   // Being set against another card is not always transitive: a card that still beats the best
@@ -408,7 +204,7 @@ export function rankCards(
     options: rows.map((r) => ({
       card: r.card,
       tricks: r.tricks,
-      goal: r.won.filter((w) => w >= need).length / n,
+      goal: Math.min(1, Math.max(0, mean(r.won.map((w) => (w >= need ? 1 : 0))).mean)),
       loss: r.mean,
       sure: Math.max(0, r.mean - 2 * r.error),
     })),
@@ -528,7 +324,12 @@ async function oddsAt(
   pause: Pause | undefined,
   every: boolean,
 ): Promise<Odds> {
-  const more = drawer(view, info.claims, confidence, mulberry(hash(`${info.key}#${view.n}`)));
+  const { more, handsOf, lookOf } = drawer(
+    view,
+    info.claims,
+    confidence,
+    mulberry(hash(`${info.key}#${view.n}`)),
+  );
   const trump = info.contract.strain === "NT" ? null : info.contract.strain;
   const need = info.declaring ? info.contract.level + 6 : 8 - info.contract.level;
   const have = info.declaring ? view.won.declarer : view.won.defence;
@@ -540,10 +341,29 @@ async function oddsAt(
   // Per card: the user's side's tricks on each deal drawn.
   const per = new Map<string, Array<number>>();
   let loose = 0;
+  let mean: Mean = meanOf;
+  // With two hidden hands, deals that stand for many that fit are solved.
+  const fitting: Array<Deal> = [];
+  const most = OTHERS * deals * MAX_GROWTH;
+  const sample = sampler(lookLikeness(most), most, placeOf);
+  const next = (batch: number) => {
+    if (view.hidden.length !== 2) {
+      return more(batch);
+    }
+    const others = more(OTHERS * batch);
+    if (view.hidden[0].left <= FEW) {
+      return others;
+    }
+    fitting.push(...others);
+    sample.add(others.map(lookOf));
+    const found = sample.choose(batch);
+    mean = sample.mean();
+    return found.map((i) => fitting[i]);
+  };
   const grow = async (batch: number) => {
-    const next = more(batch);
-    loose += next.loose;
-    for (const hands of next.drawn) {
+    for (const deal of next(batch)) {
+      const hands = handsOf(deal);
+      loose += deal.loose ? 1 : 0;
       await pause?.();
       const all: Record<Seat, Hand> = { N: empty(), E: empty(), S: empty(), W: empty() };
       for (const v of view.visible) {
@@ -552,7 +372,10 @@ async function oddsAt(
       view.hidden.forEach((h, i) => {
         all[h.seat] = hands[i].left;
       });
-      for (const [card, won] of solve(solver, { trump, leader: view.leader, trick, hands: all })) {
+      const [first] = per.values();
+      const near = first && Math.round(first.reduce((sum, w) => sum + w, 0) / first.length) - have;
+      const position = { trump, leader: view.leader, trick, hands: all };
+      for (const [card, won] of solver.cardTricks(position, near)) {
         const list = per.get(card);
         if (list) {
           list.push(have + won);
@@ -562,7 +385,7 @@ async function oddsAt(
       }
       drawn.push(hands);
     }
-    return rankCards(per, unit, score, need);
+    return rankCards(per, unit, score, need, mean);
   };
   // More deals are drawn while the sampling error leaves the played card's verdict open.
   let ranked = await grow(deals);
@@ -651,7 +474,7 @@ export async function analyseOdds(
   // With dummy still hidden (the user's opening lead) a deal takes about ten times as long.
   const found = new Map<number, Odds>();
   for (const v of info.views) {
-    const n = v.hidden.length > 2 ? Math.ceil(deals / 4) : deals;
+    const n = v.hidden.length > 2 ? Math.ceil(deals / 2) : deals;
     found.set(v.n, await oddsAt(solver, info, v, unit, n, confidence, pause, every));
   }
   return found;

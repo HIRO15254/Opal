@@ -276,7 +276,7 @@ export function buildFacts(a: ReviewInput): BoardFacts {
         lines.push(
           `    Known: ${known.join(" | ") || "no claims"}`,
           ...news,
-          `    Odds over ${odds.deals} deals drawn to fit all of the above${odds.loose > 0 ? ` (${odds.loose} of them fit only the cards seen: the claims could not all hold)` : ""}:`,
+          `    Odds over ${odds.deals} deals drawn to fit all of the above${odds.loose > 0 ? ` (${odds.loose} of them fit only part of the claims, which could not all hold)` : ""}:`,
           ...odds.seats.map(
             (s) =>
               `      ${s.seat}: ${s.hcp[0]}-${s.hcp[1]} HCP; ${s.lengths.map((l) => `${l.length} ${l.suit} ${percent(l.chance)}`).join(", ")}`,

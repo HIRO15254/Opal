@@ -2,13 +2,12 @@
 // of this computer and sends the numbers; the server makes the verdicts from them. Needs an API
 // token of an admin (scripts/server.ts).
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { isMainThread, parentPort, Worker } from "node:worker_threads";
 import { z } from "zod";
 import { ENGINE, readBoard, savedNumbers, solveBoard } from "../src/lib/review/solved";
-import { startSolver } from "../src/lib/review/solver";
 import { ask, assertSameEngine, Board, Taken } from "./server";
+import { localSolver } from "./solver";
 
 const Left = z.object({ engine: z.number(), boards: z.array(z.number()) });
 /** What a worker says of a board: what went wrong, or null. */
@@ -16,8 +15,7 @@ const Wrong = z.tuple([z.string().nullable()]);
 
 /** A worker: computes the boards it is given the ids of; answers with what went wrong, or null. */
 function work(port: NonNullable<typeof parentPort>) {
-  const wasm = readFileSync(new URL("../src/lib/review/dds.wasm", import.meta.url));
-  const solver = startSolver(new WebAssembly.Module(wasm));
+  const solver = localSolver();
   const compute = async (id: number) => {
     const { board, heroSeat, scoring, saved } = await ask(`/compute/${id}`, Board);
     const read = readBoard(solver, board, heroSeat);

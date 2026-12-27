@@ -21,15 +21,15 @@ import { readCalls } from "./system";
  * Raised whenever the systems, the odds or the verdicts change enough to compute every board
  * again. Reviews Claude wrote are left as they are.
  */
-export const ENGINE = 5;
+export const ENGINE = 6;
 /**
- * The first ENGINE with the odds of today (odds.ts, leads.ts, dds.wasm): what they gave is taken
+ * The first ENGINE with the odds of today (odds.ts, draw.ts, sample.ts, leads.ts, tricks.wasm): what they gave is taken
  * over where the claims are the same, for the odds take most of the time a board does. Set to
  * ENGINE whenever the odds change.
  */
-const ODDS_SINCE = 2;
-/** The same for the comparisons of the calls (sim.ts, system.ts). */
-const SIMS_SINCE = 3;
+const ODDS_SINCE = 6;
+/** The same for the comparisons of the calls (sim.ts, draw.ts, sample.ts, system.ts, tricks.wasm). */
+const SIMS_SINCE = 6;
 /** Stands for the model in reviews that Claude did not write. */
 export const AUTO = "auto";
 
@@ -87,7 +87,7 @@ export const isWhole = (info: Info, solved: Solved | null): boolean =>
   solved.odds.length >= info.views.length;
 
 /** Deals drawn for each decision in the play. */
-const DEALS = 100;
+const DEALS = 200;
 
 /**
  * The board with what each call of its auction shows and what each card cost double dummy; null

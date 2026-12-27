@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { Dds, loadDds } from "bridge-dds";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { localSolver } from "../scripts/solver";
 import {
   fieldContracts,
   fieldTricks,
@@ -22,9 +22,11 @@ import type { LearnedEntry } from "../src/lib/review/knowledge";
 import { cardText, ruleById, SAYC, selectKnowledge } from "../src/lib/review/knowledge";
 import { agreementsAt, frenchLeadFrom, leadFrom, returnFrom } from "../src/lib/review/leads";
 import { parseIngest } from "../src/lib/review/learn";
-import type { Drawn, Odds } from "../src/lib/review/odds";
+import type { Drawn } from "../src/lib/review/draw";
+import type { Odds } from "../src/lib/review/odds";
 import { gradeOfCall, gradeOfCard, gradeOfLoss } from "../src/lib/review/grade";
 import { analyseOdds, explain, judge, rankCards, sizeOf } from "../src/lib/review/odds";
+import { meanOf, pointLikeness, sampler } from "../src/lib/review/sample";
 import { parseReview } from "../src/lib/review/prompt";
 import type { Sim } from "../src/lib/review/sim";
 import { choiceAt, simulateCall } from "../src/lib/review/sim";
@@ -68,10 +70,9 @@ let cards: Array<DdCard>;
 let info: Info;
 let odds: Array<Odds>;
 let facts: BoardFacts;
-let solver: Dds;
+const solver = localSolver();
 
 beforeAll(async () => {
-  solver = new Dds(await loadDds());
   const strain = parseContract(board.contract)?.strain ?? "NT";
   cards = analysePlay(solver, {
     deal: board.deal,
@@ -340,9 +341,9 @@ describe("analyseOdds", () => {
   });
 
   it("draws more deals only while the played card's verdict is open, up to four times", () => {
-    // A quarter of the deals before dummy is seen.
-    expect(odds[0].deals).toBeGreaterThanOrEqual(10);
-    expect(odds[0].deals).toBeLessThanOrEqual(40);
+    // Half of the deals before dummy is seen.
+    expect(odds[0].deals).toBeGreaterThanOrEqual(20);
+    expect(odds[0].deals).toBeLessThanOrEqual(80);
     for (const o of odds.slice(1)) {
       expect(o.unit).toBe("imp");
       expect(o.deals).toBeGreaterThanOrEqual(40);
@@ -465,6 +466,47 @@ describe("scoring", () => {
       1, -1, 0,
     ]);
     expect(against("imp", 400, -50)).toBe(10);
+  });
+});
+
+// Whether the king is with the first hand, as a point.
+const kings = (count: number, king: (i: number) => boolean) =>
+  Array.from({ length: count }, (_, i) => [king(i) ? 3 : 0]);
+const share = (all: Array<Array<number>>, at: Array<number>) =>
+  at.filter((i) => all[i][0] === 3).length / at.length;
+
+describe("sampler", () => {
+  it("解くディールを、全体の割合どおりに選ぶ", () => {
+    const all = kings(200, (i) => i % 4 > 0);
+    const sample = sampler(pointLikeness(), 200);
+    sample.add(all);
+    const found = sample.choose(20);
+    expect(new Set(found).size).toBe(20);
+    expect(share(all, found)).toBeCloseTo(0.75);
+  });
+
+  it("続けて選ぶときは足りない分を選び、残った偏りは平均で直す", () => {
+    const all = [...kings(20, () => true), ...kings(180, (i) => i % 18 < 13)];
+    const sample = sampler(pointLikeness(), 200);
+    sample.add(all.slice(0, 20));
+    const found = sample.choose(10);
+    sample.add(all.slice(20));
+    const value = (i: number) => (all[i][0] === 3 ? 10 : 0);
+    found.push(...sample.choose(2));
+    expect(share(all, found.slice(10))).toBe(0);
+    // Ten with the king and two without, where three in four have it.
+    expect(meanOf(found.map(value)).mean).toBeCloseTo(8.33);
+    expect(Math.abs(sample.mean()(found.map(value)).mean - 7.5)).toBeLessThan(0.1);
+  });
+
+  it("選び方と関係のない値は、ただの平均とほぼ同じになる", () => {
+    const sample = sampler(pointLikeness(), 200);
+    sample.add(kings(100, (i) => i % 4 > 0));
+    sample.choose(20);
+    const values = Array.from({ length: 20 }, (_, i) => (i * 7) % 5);
+    const found = sample.mean()(values);
+    expect(Math.abs(found.mean - 2)).toBeLessThan(0.3);
+    expect(found.error).toBeGreaterThan(0.2);
   });
 });
 

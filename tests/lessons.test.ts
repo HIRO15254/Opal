@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import { endOf, isLegalCall, nextSeat, SUITS } from "../src/lib/bridge";
 import { drillOf, LESSONS, lessonFor } from "../src/lib/lessons/lessons";
@@ -10,7 +9,7 @@ import { ruleById, SAYC } from "../src/lib/review/knowledge";
 import { leadFrom } from "../src/lib/review/leads";
 import { analyseOdds, BANDS, levelOf } from "../src/lib/review/odds";
 import { readBoard } from "../src/lib/review/solved";
-import { startSolver } from "../src/lib/review/solver";
+import { localSolver } from "../scripts/solver";
 import { chooseCall, menuAt } from "../src/lib/review/system";
 
 const said = (e: Pick<Exercise, "first" | "calls">) =>
@@ -27,21 +26,21 @@ const exercises = LESSONS.flatMap((l) =>
 );
 const plays = LESSONS.flatMap((l) => (l.kind === "play" ? [l] : []));
 
-const wasm = readFileSync(new URL("../src/lib/review/dds.wasm", import.meta.url));
-const solver = startSolver(new WebAssembly.Module(wasm));
+const solver = localSolver();
 /**
- * What the user knew at a spot, and each card's level of average loss (levelOf), over fewer deals
- * than a review draws.
+ * What the user knew at a spot, and each card's level of loss (levelOf): on average, and the part
+ * clear of the sampling error.
  */
 async function judgeSpot({ board, hero, unit, card }: PlaySpot) {
   const read = readBoard(solver, { ...board, boardNo: 1 }, hero);
   const views = read?.info.views.filter((v) => v.n === card) ?? [];
   const [odds] = read
-    ? (await analyseOdds(solver, { ...read.info, views }, unit, 40)).values()
+    ? (await analyseOdds(solver, { ...read.info, views }, unit, 200)).values()
     : [];
   return {
     view: views[0],
     levels: new Map(odds?.options.map((o) => [o.card, levelOf(o.loss, BANDS[unit])])),
+    sure: new Map(odds?.options.map((o) => [o.card, levelOf(o.sure, BANDS[unit])])),
   };
 }
 
@@ -120,8 +119,8 @@ describe("教材", () => {
     async ({ e }) => {
       expect(e.choices).toContain(e.answer);
       expect(new Set(e.choices).size).toBe(e.choices.length);
-      const { view, levels } = await judgeSpot(e.spot);
-      const sound = e.choices.filter((c) => levels.get(c) === 0);
+      const { view, levels, sure } = await judgeSpot(e.spot);
+      const sound = e.choices.filter((c) => (c === e.answer ? sure : levels).get(c) === 0);
       const [rule] = cited(e.why);
       if (!rule) {
         expect(sound).toEqual([e.answer]);

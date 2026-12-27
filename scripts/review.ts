@@ -23,11 +23,11 @@ import { costUsd, MODEL_IDS, modelLabel, usdText } from "../src/lib/claude-model
 import type { BoardFacts } from "../src/lib/review/facts";
 import { buildRetryPrompt } from "../src/lib/review/prompt";
 import { ENGINE, readBoard, savedNumbers, solveBoard } from "../src/lib/review/solved";
-import { startSolver } from "../src/lib/review/solver";
 import { factsOf, readReview, REVIEW_EFFORT, REVIEW_SYSTEM } from "../src/lib/review/write";
 import type { Written } from "./compare";
 import { comparison } from "./compare";
 import { ask, assertSameEngine, Board, Taken } from "./server";
+import { localSolver } from "./solver";
 
 const ATTEMPTS = 3;
 const KEPT = join(".void", "reviews");
@@ -201,8 +201,7 @@ async function main() {
   const system = join(process.cwd(), KEPT, "system.txt");
   const instructions = REVIEW_SYSTEM.map((s) => s.text).join("\n\n");
   writeFileSync(system, instructions);
-  const wasm = readFileSync(new URL("../src/lib/review/dds.wasm", import.meta.url));
-  const solver = startSolver(new WebAssembly.Module(wasm));
+  const solver = localSolver();
 
   const written: Array<Written> = [];
   const review = async ({ id, name, model }: (typeof jobs)[number]): Promise<string> => {

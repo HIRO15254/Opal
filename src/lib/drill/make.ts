@@ -20,7 +20,7 @@ import type { Claim, Hand, Shows, View } from "../review/info";
 import { buildInfo, fits, handHcp } from "../review/info";
 import { agreementsAt } from "../review/leads";
 import type { Pause } from "../review/odds";
-import { analyseOdds, BANDS, judge, leaderTricks, levelOf, rankCards } from "../review/odds";
+import { analyseOdds, BANDS, judge, levelOf, rankCards } from "../review/odds";
 import { playCalls, simOf } from "../review/sim";
 import { chooseCall, menuAt, readCalls } from "../review/system";
 import type { Scored } from "../score";
@@ -144,6 +144,7 @@ export async function askCall(
       claims: claimsOf(d.calls),
     },
     bids,
+    unit,
     DEALS,
     undefined,
     pause,
@@ -153,6 +154,7 @@ export async function askCall(
     unit,
     (score) => score,
     0,
+    run.mean,
   );
   const n = d.calls.length + 1;
   const said = d.calls.map((c, i) => ({ ...c, n: i + 1, hero: c.seat === HERO }));
@@ -346,7 +348,8 @@ export async function followCall(
     if (end) {
       const { contract, declarer } = end;
       const trump = contract.strain === "NT" ? null : contract.strain;
-      const tricks = 13 - leaderTricks(solver, trump, nextSeat(declarer), d.hands);
+      const tricks =
+        13 - solver.leaderTricks({ trump, leader: nextSeat(declarer), hands: d.hands });
       const score = contractScore(contract, isVulnerable(d.vulnerable, declarer), tricks);
       return {
         calls: texts,
