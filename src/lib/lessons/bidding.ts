@@ -539,6 +539,7 @@ export const BIDDING: Array<BidLesson> = [
     after: [
       { first: "N", calls: ["2NT", "Pass"] },
       { first: "N", calls: ["2C", "Pass"] },
+      { first: "S", calls: ["2C", "Pass", "2D", "Pass"] },
     ],
     table: [
       { calls: ["3D", "3H"], text: "2NTのあと。1つ上のメジャーが5枚以上", rule: "S4-7" },
@@ -547,6 +548,7 @@ export const BIDDING: Array<BidLesson> = [
       { calls: ["4NT"], text: "2NTのあと。11〜12点で、6NTへの誘い", rule: "S4-5" },
       { calls: ["2D"], text: "2Cのあと。オープナーの説明を待つ", rule: "S9-1" },
       { calls: ["2H", "2S"], text: "2Cのあと。良い5枚スートで8点以上", rule: "S9-1" },
+      { calls: ["2NT"], text: "2C–2Dのあとのオープナー。22〜24点のバランス型", rule: "S9-2" },
     ],
     traps: [
       "2NTのあと、弱い5枚メジャーでパスしない。トランスファーして3Hや3Sで止まるほうが、ずっと取りやすくなります。",
@@ -592,6 +594,22 @@ export const BIDDING: Array<BidLesson> = [
         choices: ["2D", "2H", "4H"],
         answer: "2H",
         why: "10点で良い5枚の♥です。先に見せれば、スラムまで落ち着いて相談できます。[S9-1]",
+      },
+      {
+        first: "S",
+        calls: ["2C", "Pass", "2D", "Pass"],
+        hand: "AQ5.KQ4.AK73.KJ2",
+        choices: ["2NT", "3D", "3NT"],
+        answer: "2NT",
+        why: "22点のバランス型です。2NTで22〜24点を伝えれば、パートナーは少ない点数でも進むかどうかを決められます。[S9-2]",
+      },
+      {
+        first: "N",
+        calls: ["2C", "Pass", "2D", "Pass", "2NT", "Pass"],
+        hand: "J74.Q82.J9653.84",
+        choices: ["Pass", "3C", "3NT"],
+        answer: "3NT",
+        why: "4点でも、22点以上と合わせてゲームに届きます。4枚のメジャーがないので、3Cで聞かずに3NTです。[S9-2]",
       },
     ],
   },

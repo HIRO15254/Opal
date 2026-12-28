@@ -344,17 +344,21 @@ function answersToMinor(m: Suit, sayc: boolean, passed: boolean): Array<Option> 
   ];
 }
 
-/** Over partner's 1NT (level 1) or 2NT (level 2). */
-function answersToNT(level: 1 | 2, sayc: boolean): Array<Option> {
+/**
+ * Over partner's 1NT (level 1) or 2NT (level 2). `more`: the points partner has beyond what the
+ * call shows as an opening.
+ */
+function answersToNT(level: 1 | 2, sayc: boolean, more = 0): Array<Option> {
   const at = level + 1;
-  const [invite, game] = level === 1 ? [8, 10] : [4, 5];
+  const [invite, game] = level === 1 ? [8, 10] : [4 - more, 5 - more];
+  const slam = (level === 1 ? 17 : 13) - more;
   const id = (rule: string) => ({ rule: level === 1 ? rule : "S4-7" });
   const flat = { S: [0, 4] satisfies Range, H: [0, 4] satisfies Range };
   return [
     ...MAJORS.map((u) =>
       agreed(
         `4${u}`,
-        { hcp: [level === 1 ? 9 : 4, 15], length: { [u]: [6, 13] } },
+        { hcp: [level === 1 ? 9 : 4 - more, 15], length: { [u]: [6, 13] } },
         "メジャーでのゲーム",
         { when: () => false },
       ),
@@ -404,13 +408,16 @@ function answersToNT(level: 1 | 2, sayc: boolean): Array<Option> {
           ),
         ]
       : []),
-    agreed("6NT", { hcp: [33 - (level === 1 ? 16 : 20), MAX], length: flat }, "スラム", {
-      when: (h) => handHcp(h) >= 34 - (level === 1 ? 16 : 20),
+    agreed("6NT", { hcp: [slam, MAX], length: flat }, "スラム", {
+      when: (h) => handHcp(h) > slam,
     }),
-    agreed("4NT", { hcp: level === 1 ? [15, 17] : [11, 12], length: flat }, "6NTへのインバイト", {
-      rule: "S4-5",
-    }),
-    agreed("3NT", { hcp: [game - 1, level === 1 ? 16 : 12], length: flat }, "ゲーム", {
+    agreed(
+      "4NT",
+      { hcp: level === 1 ? [15, 17] : [11 - more, 12 - more], length: flat },
+      "6NTへのインバイト",
+      { rule: "S4-5" },
+    ),
+    agreed("3NT", { hcp: [game - 1, slam - 1], length: flat }, "ゲーム", {
       when: (h) => handHcp(h) >= game,
     }),
     inferred("Pass", { hcp: [0, invite] }, "ゲームの見込みなし"),
@@ -477,7 +484,7 @@ function rebids(open: string, reply: string, sayc: boolean): Array<Option> | nul
   const y = strainOf(reply);
   const level = levelOf(reply);
   if (open === "1NT" || open === "2NT") {
-    return rebidsOfNT(open, reply);
+    return rebidsOfNT(open, reply, open === "1NT" ? 17 : 21);
   }
   if (!x || y === null || levelOf(open) !== 1) {
     return null;
@@ -703,9 +710,9 @@ function rebids(open: string, reply: string, sayc: boolean): Array<Option> | nul
   ];
 }
 
-function rebidsOfNT(open: string, reply: string): Array<Option> | null {
+/** `top`: the most points opener can have. */
+function rebidsOfNT(open: "1NT" | "2NT", reply: string, top: number): Array<Option> | null {
   const at = levelOf(open) + 1;
-  const top = open === "1NT" ? 17 : 21;
   if (levelOf(reply) === 4 && strainOf(reply) === "NT") {
     return [
       agreed("6NT", { hcp: [top - 1, top] }, "インバイトを受けた手", {
@@ -1239,7 +1246,7 @@ function later({ said, seat, known, forced }: Later): Array<Option> {
   // What the hand itself needs for the two together to reach a total.
   const need = (total: number) => Math.max(0, Math.ceil(total - middle(pd.hcp)));
   const span = (lo: number, hi = MAX): Range => [
-    Math.min(lo, MAX),
+    Math.min(Math.max(lo, 0), MAX),
     Math.max(Math.min(hi, MAX), Math.min(lo, MAX)),
   ];
   // Points go on being counted from what the hand has shown already.
@@ -1529,17 +1536,18 @@ function menuFor(
         }),
       ];
     }
+    const strong = !contested && opening.text === "2C" && ourBids[1]?.text === "2D";
     if (opening.seat === seat && !contested && ourBids.length === 2) {
-      return rebids(opening.text, ourBids[1].text, sayc);
+      return strong ? strongRebids() : rebids(opening.text, ourBids[1].text, sayc);
     }
-    if (
-      opening.text === "2C" &&
-      opening.seat === seat &&
-      !contested &&
-      ourBids[1]?.text === "2D" &&
-      ourBids.length === 2
-    ) {
-      return strongRebids();
+    // 2NT is two points more than as an opening, and is answered in the same way.
+    if (strong && ourBids[2]?.text === "2NT") {
+      if (ourBids.length === 3 && opening.seat === p) {
+        return answersToNT(2, sayc, 2);
+      }
+      if (ourBids.length === 4 && opening.seat === seat) {
+        return rebidsOfNT("2NT", ourBids[3].text, 24);
+      }
     }
     if (!sameSide(opening.seat, seat) && ourBids.length === 0) {
       return theirBids.length < 3 && levelOf(last.text) < 4
@@ -1581,20 +1589,17 @@ function menuFor(
 function strongRebids(): Array<Option> {
   return [
     agreed("2NT", { hcp: [22, 24], balanced: true }, "22〜24点のバランス型", { rule: "S9-2" }),
-    agreed("3NT", { hcp: [25, 27], balanced: true }, "25〜27点のバランス型", { rule: "S9-2" }),
-    ...MAJORS.map((u) =>
-      agreed(`2${u}`, { hcp: [20, MAX], length: { [u]: [5, 13] } }, "強い手の長いスート", {
-        rule: "S9-3",
-        forcing: true,
-      }),
+    agreed("3NT", { hcp: [25, 27], balanced: true }, "25〜27点のバランス型"),
+    ...SUITS.map((u) =>
+      agreed(
+        `${MAJORS.includes(u) ? 2 : 3}${u}`,
+        { hcp: [19, MAX], length: { [u]: [5, 13] } },
+        "強い手の長いスート",
+        { rule: "S9-3", forcing: true, when: (h) => firstOf(h, SUITS) === u },
+      ),
     ),
-    ...MINORS.map((u) =>
-      agreed(`3${u}`, { hcp: [20, MAX], length: { [u]: [5, 13] } }, "強い手の長いスート", {
-        rule: "S9-3",
-        forcing: true,
-      }),
-    ),
-    inferred("2NT", { hcp: [22, MAX] }, "強い手"),
+    // Stronger still, or without a suit of five.
+    inferred("3NT", { hcp: [22, MAX] }, "強い手"),
   ];
 }
 

@@ -217,6 +217,35 @@ describe("規則の表が知らないこと", () => {
     expect(bids("S", "1NT - 2S - 3C - 3D -", "AK5.KQ4.J96.K432")).toBe("Pass");
   });
 
+  it.each([
+    ["22〜24点のバランス", "AQ5.KQ4.AK73.KJ2", "2NT"],
+    ["25点以上のバランス", "AQ5.AKQ.AK73.KJ2", "3NT"],
+    ["5枚のないアンバランス", "AKQ5.AKQ4.AKJ3.2", "3NT"],
+    ["長いほうのスート", "AKQ75.4.AKQJ73.A", "3D"],
+    ["点の少ない7枚", "A.KQ.AKQJ973.J82", "3D"],
+    ["22点より少し弱い5枚メジャー", "AKQ974.A7.AK9.T6", "2S"],
+  ])("2C–2Dのあと、オープナーは手を見せる: %s", (_, cards, call) => {
+    expect(bids("S", "2C - 2D -", cards)).toBe(call);
+  });
+
+  it("2C–2Dのあとのスートに、パートナーはパスしない", () => {
+    for (const suit of ["2H", "2S", "3C", "3D"]) {
+      expect(bids("N", `2C - 2D - ${suit} -`, "9752.843.J96.T62"), suit).not.toBe("Pass");
+    }
+  });
+
+  it("2C–2D–2NTのあとも、ステイマンとトランスファーを使う", () => {
+    const after = "2C - 2D - 2NT -";
+    expect(bids("N", after, "Q653.JT96.32.875")).toBe("3C");
+    expect(bids("N", after, "84.J9752.963.T83")).toBe("3D");
+    expect(bids("N", after, "J74.Q82.J9653.84")).toBe("3NT");
+    expect(bids("N", after, "974.982.J9653.84")).toBe("Pass");
+    expect(bids("S", `${after} 3C -`, "A9.AKQ4.AJ7.AJT4")).toBe("3H");
+    expect(bids("S", `${after} 3D -`, "A9.AKQ4.AJ7.AJT4")).toBe("3H");
+    const shown = readCalls(auction("S", `${after} 3C`), "S").find((c) => c.call === 7);
+    expect(shown?.shows.length?.C).toBeUndefined();
+  });
+
   it("エースを聞かれた答えや、スラムを探るコールを最後のコントラクトにしない", () => {
     // After 4NT and the answer, the asker goes back to the hearts they agreed on.
     const next = bids("N", "1H - 3H - 4NT - 5D -", "K74.QJ85.832.KQ3");

@@ -21,7 +21,7 @@ import { readCalls } from "./system";
  * Raised whenever the systems, the odds or the verdicts change enough to compute every board
  * again. Reviews Claude wrote are left as they are.
  */
-export const ENGINE = 7;
+export const ENGINE = 8;
 /**
  * The first ENGINE with the odds of today (odds.ts, field.ts, draw.ts, sample.ts, leads.ts, tricks.wasm): what they gave is taken
  * over where the claims are the same, for the odds take most of the time a board does. Set to
@@ -29,7 +29,7 @@ export const ENGINE = 7;
  */
 const ODDS_SINCE = 7;
 /** The same for the comparisons of the calls (sim.ts, field.ts, draw.ts, sample.ts, system.ts, tricks.wasm). */
-const SIMS_SINCE = 7;
+const SIMS_SINCE = 8;
 /** Stands for the model in reviews that Claude did not write. */
 export const AUTO = "auto";
 

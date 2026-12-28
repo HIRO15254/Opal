@@ -11,7 +11,7 @@ import { guessBoard } from "./guess";
 import type { Claim, ReviewBoard } from "./info";
 
 /** Raised whenever the figures come out differently: every board has them computed again. */
-export const FIGURES = 1;
+export const FIGURES = 2;
 
 export interface DoubleDummy {
   /** Tricks by strain then declarer: table.NT.N */
