@@ -141,15 +141,11 @@ function Rules({ entries, rule }: { entries: Array<KnowledgeEntry>; rule: Play["
   );
 }
 
-/** The chance of the contract, or at matchpoints the tricks, from the best card to the one played. */
-function beside(p: Play, declaring: boolean): string {
-  if ((p.unit === "mp" || p.unit === "pct") && p.tricks) {
-    return `期待トリック ${p.tricks.best.toFixed(2)} → ${p.tricks.played.toFixed(2)}`;
-  }
-  return p.chance && percent(p.chance.best) !== percent(p.chance.played)
-    ? `${declaring ? "メイク率" : "ダウン率"} ${percent(p.chance.best)} → ${percent(p.chance.played)}`
+/** At matchpoints, the tricks expected from the best card and from the one played. */
+const beside = (p: Play): string =>
+  (p.unit === "mp" || p.unit === "pct") && p.tricks
+    ? `期待トリック ${p.tricks.best.toFixed(2)} → ${p.tricks.played.toFixed(2)}`
     : "";
-}
 
 const turn = (r: Replay, m: CallMoment | CardMoment) =>
   m.kind === "call"
@@ -199,7 +195,7 @@ export function Coach({
     call?.stake && call.stake.level !== "none"
       ? `損失 ${SEVERITY_LABEL[call.stake.level]}・${call.stake.text}`
       : play && play.sure > 0
-        ? [costOfCard(play), beside(play, r.declaring)].filter(Boolean).join("・")
+        ? [costOfCard(play), beside(play)].filter(Boolean).join("・")
         : play && doubtful && "損失はありませんが、カードの約束に反しています。";
   const known = knownAt(claims, r, m);
   const shows = claims.filter(
